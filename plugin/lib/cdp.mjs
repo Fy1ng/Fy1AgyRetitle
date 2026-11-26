@@ -89,6 +89,7 @@ export function createCdpBridge({
   portFile = devToolsPortFile(),
   getOverlayPayload = null,
   onStatus = null,
+  disposeOnStop = true,
 } = {}) {
   const bridgeSource = fs.readFileSync(BRIDGE_PATH, 'utf8');
   const clients = new Map(); // targetId -> client
@@ -228,12 +229,14 @@ export function createCdpBridge({
       stopped = true;
       for (const client of clients.values()) {
         try {
-          if (client.scriptId) {
-            await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: client.scriptId });
+          if (disposeOnStop) {
+            if (client.scriptId) {
+              await client.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: client.scriptId });
+            }
+            await client.send('Runtime.evaluate', {
+              expression: 'globalThis.__fy1AgyRetitleBridge?.dispose?.(); delete globalThis.__fy1AgyRetitleBridge;',
+            });
           }
-          await client.send('Runtime.evaluate', {
-            expression: 'globalThis.__fy1AgyRetitleBridge?.dispose?.(); delete globalThis.__fy1AgyRetitleBridge;',
-          });
         } catch {}
         client.close();
       }

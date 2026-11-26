@@ -20,7 +20,7 @@ function parsePayloadArg(argv) {
 async function main() {
   const paths = layoutPaths();
   let cid = 'worker';
-  const cdp = createCdpBridge();
+  const cdp = createCdpBridge({ disposeOnStop: false });
   try {
     const payload = parsePayloadArg(process.argv.slice(2));
     cid = assertValidConversationId(payload.conversationId);

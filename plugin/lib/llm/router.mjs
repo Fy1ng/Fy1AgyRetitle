@@ -120,3 +120,48 @@ export async function generateCandidate({
 
   return { candidate, usage };
 }
+
+export async function generateAttentionAssessment({
+  dataDir,
+  conversationId,
+  config,
+  payload,
+  pluginRoot = pluginRootDir(),
+  beforeModel = null,
+}) {
+  const instructions = fs.readFileSync(path.join(pluginRoot, 'prompts', 'attention.md'), 'utf8');
+  const enriched = {
+    strictness: config.attention?.strictness || 'strict',
+    ...payload,
+  };
+  const timeoutMs = (config.timeoutSeconds || 45) * 1000;
+  if (beforeModel) await beforeModel();
+
+  const model = activeModelName(config);
+  const attempt = startUsageAttempt(dataDir, {
+    purpose: 'attention',
+    conversationId,
+    provider: config.provider,
+    model,
+  });
+  let status = 'error';
+  let usage = {};
+  try {
+    let resp;
+    if (config.provider === 'openai') {
+      resp = await callOpenAiCompatible({ config, instructions, payload: enriched, timeoutMs });
+    } else if (config.provider === 'codex') {
+      resp = await callCodexCli({ dataDir, config, instructions, payload: enriched, timeoutMs });
+    } else {
+      resp = await callAgyCli({ dataDir, config, instructions, payload: enriched, timeoutMs });
+    }
+    usage = resp.usage || {};
+    status = 'completed';
+    return { assessment: resp.result || {}, usage };
+  } catch (err) {
+    status = /timeout|timed out|abort/i.test(String(err?.message)) ? 'timeout' : 'error';
+    throw err;
+  } finally {
+    attempt.finish(status, usage);
+  }
+}

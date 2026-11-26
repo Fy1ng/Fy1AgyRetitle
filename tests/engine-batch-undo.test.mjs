@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { clearAllAttention, runBatchAttentionScan } from '../plugin/lib/attention.mjs';
 import { runBatchRetitle, scanHistoricalCandidates } from '../plugin/lib/batch.mjs';
 import { loadConfig } from '../plugin/lib/config.mjs';
 import { processConversation, undoRename } from '../plugin/lib/engine.mjs';
@@ -263,6 +264,102 @@ test('batch scanner protects manual & archived chats, creates snapshot, and supp
     const rep = buildUsageReport(dataDir, 7);
     assert.equal(rep.totals.completed, 1);
     assert.equal(rep.by_model['openai:deepseek-chat'].total_tokens, 1050);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('attention prefix marks awaiting_confirmation/incomplete, bypasses confirmation skip to clear, and supports batch attention scan & undo', async () => {
+  const tmp = makeTempDir('fy1-retitle-attn-');
+  try {
+    const appDir = path.join(tmp, 'app');
+    const dataDir = path.join(tmp, 'data');
+    const cid1 = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
+    const cid2 = '88888888-9999-4aaa-8bbb-cccccccccccc';
+
+    seedFakeAppDir(appDir, [
+      {
+        id: cid1,
+        dbTitle: '🐛 支付网关｜超时排查',
+        pbtxt: 'title:"🐛 支付网关｜超时排查"\n',
+        turns: [
+          { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>排查支付超时</USER_REQUEST>' },
+          { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已定位原因，请确认采用方案 A 还是方案 B？' },
+        ],
+      },
+      {
+        id: cid2,
+        dbTitle: '✨ 导出模块｜CSV 生成',
+        pbtxt: 'title:"✨ 导出模块｜CSV 生成"\n',
+        turns: [
+          { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>实现 CSV 导出</USER_REQUEST>' },
+          { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '只完成了第 1 步，剩余 2 步因超时中断尚未执行。' },
+        ],
+      },
+    ]);
+
+    const backend = new AntigravityStorage({ dataRoot: appDir, rpcClient: null });
+    const reg = loadIconRegistry(PLUGIN_ROOT);
+    const cfg = loadConfig(dataDir);
+
+    // 1. Live processConversation marks cid1 with ❓ on keep
+    let calls = 0;
+    const gen = async ctx => {
+      calls++;
+      if (ctx.last_assistant_reply?.includes('已完成全部修复')) {
+        return {
+          candidate: { action: 'keep', category: 'bugfix', icon: '', attention: 'none', title: '支付网关｜超时排查', reason: '已完结' },
+          usage: { total_tokens: 50 },
+        };
+      }
+      return {
+        candidate: { action: 'keep', category: 'bugfix', icon: '', attention: 'awaiting_confirmation', title: '支付网关｜超时排查', reason: '待确认方案' },
+        usage: { total_tokens: 50 },
+      };
+    };
+
+    const r1 = await processConversation({ backend, generator: gen, conversationId: cid1, dataDir, config: cfg, registry: reg, apply: true });
+    assert.equal(r1.status, 'renamed');
+    assert.equal(r1.title, '❓ 🐛 支付网关｜超时排查');
+    assert.equal(readIconMap(dataDir)[cid1].attention, 'awaiting_confirmation');
+
+    // 2. User replies ONLY "确认" -> must NOT be skipped by confirmationSkipCount, and clears ❓ once done!
+    const tpath = backend.transcriptPath(cid1);
+    fs.appendFileSync(tpath, JSON.stringify({ step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>确认</USER_REQUEST>' }) + '\n');
+    fs.appendFileSync(tpath, JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已完成全部修复并验证通过。' }) + '\n');
+    const r2 = await processConversation({ backend, generator: gen, conversationId: cid1, dataDir, config: cfg, registry: reg, apply: true });
+    assert.equal(calls, 2);
+    assert.equal(r2.status, 'renamed');
+    assert.equal(r2.title, '🐛 支付网关｜超时排查');
+    assert.equal(readIconMap(dataDir)[cid1].attention, 'none');
+
+    // 3. Batch attention scan marks cid2 as incomplete (⏳) while leaving cid1 unchanged
+    const scanRes = await runBatchAttentionScan({
+      backend,
+      assessor: async payload => ({
+        assessment: payload.last_assistant_reply.includes('尚未执行')
+          ? { attention: 'incomplete', reason: '剩余 2 步未执行' }
+          : { attention: 'none', reason: '已完成' },
+        usage: { total_tokens: 40 },
+      }),
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      delayMs: 0,
+    });
+    assert.equal(scanRes.counts.incomplete, 1);
+    assert.equal(scanRes.counts.unchanged, 1);
+    assert.equal(backend.readPbtxt(cid2).title, '⏳ ✨ 导出模块｜CSV 生成');
+
+    // 4. clearAllAttention clears ⏳ and undo restores it cleanly
+    const cleared = await clearAllAttention({ backend, dataDir, config: cfg, registry: reg, apply: true });
+    assert.equal(cleared.cleared, 1);
+    assert.equal(backend.readPbtxt(cid2).title, '✨ 导出模块｜CSV 生成');
+
+    const undone = await undoRename({ backend, dataDir, config: cfg, batchId: cleared.batch_id });
+    assert.equal(undone.restored, 1);
+    assert.equal(backend.readPbtxt(cid2).title, '⏳ ✨ 导出模块｜CSV 生成');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

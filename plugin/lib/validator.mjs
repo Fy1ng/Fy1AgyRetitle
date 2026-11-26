@@ -1,4 +1,11 @@
-import { formatDisplayTitle, inferSpecFromTitle, resolveIconSpec, splitLeadingEmoji } from './icons.mjs';
+import {
+  applyAttentionToTitle,
+  formatDisplayTitle,
+  inferSpecFromTitle,
+  normalizeAttention,
+  resolveIconSpec,
+  splitTitlePrefixes,
+} from './icons.mjs';
 
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 const WIN_PATH_RE = /[A-Za-z]:[\\/]|\\\\/;
@@ -65,11 +72,11 @@ export function validateTitleBody(body) {
 export function isFormattedTitle(title, registry, iconMode = 'svg_overlay') {
   const text = String(title || '').trim();
   if (!text) return false;
-  const { emoji, body } = splitLeadingEmoji(text);
+  const { emoji, body } = splitTitlePrefixes(text);
   if (iconMode === 'svg_only') {
     if (emoji) return false;
     try {
-      validateTitleBody(text);
+      validateTitleBody(body);
       return true;
     } catch {
       return false;
@@ -94,9 +101,11 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
   }
   const reason = String(rawCandidate.reason || '').trim().slice(0, 300);
   const mode = config.icons?.mode || 'svg_overlay';
+  const attentionEnabled = config.attention?.enabled !== false;
+  const nextAttention = attentionEnabled ? normalizeAttention(rawCandidate.attention) : 'none';
 
   if (action === 'keep') {
-    const existingSplit = splitLeadingEmoji(currentTitle);
+    const existingSplit = splitTitlePrefixes(currentTitle);
     const isLegacyPuzzle = existingSplit.emoji === '🧩';
     const existingSpec = (!isLegacyPuzzle && existingSplit.emoji)
       ? inferSpecFromTitle(registry, currentTitle, config.icons)
@@ -113,9 +122,10 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
 
     const candidateCat = projectRule?.category || (registry.categories[rawCandidate.category] ? rawCandidate.category : 'chat');
     const candidateIcon = projectRule?.icon || (typeof rawCandidate.icon === 'string' ? rawCandidate.icon.trim() : '');
+    const attentionChanged = attentionEnabled && nextAttention !== existingSplit.attention;
 
     // When reclassifying (or upgrading a legacy 🧩 prefix), promote keep -> rename if the
-    // new category's emoji differs from the existing title's emoji so both layers stay aligned.
+    // new category's emoji differs from the existing title's emoji OR attention changed.
     if ((reclassify || isLegacyPuzzle) && mode !== 'svg_only' && validExistingBody) {
       const upgradedSpec = resolveIconSpec(registry, {
         category: candidateCat,
@@ -125,9 +135,14 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
       });
       const existingNorm = (existingSplit.emoji || '').replace(/\uFE0F/g, '');
       const targetNorm = (upgradedSpec.emoji || '').replace(/\uFE0F/g, '');
-      if (existingNorm !== targetNorm) {
-        const displayTitle = formatDisplayTitle({ body: validExistingBody, emoji: upgradedSpec.emoji, mode });
-        if ([...displayTitle].length <= 48) {
+      if (existingNorm !== targetNorm || attentionChanged) {
+        const displayTitle = formatDisplayTitle({
+          body: validExistingBody,
+          emoji: upgradedSpec.emoji,
+          mode,
+          attention: nextAttention,
+        });
+        if ([...displayTitle].length <= 52) {
           return {
             action: 'rename',
             title: displayTitle,
@@ -136,6 +151,7 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
             iconId: upgradedSpec.iconId,
             emoji: upgradedSpec.emoji,
             color: upgradedSpec.color,
+            attention: nextAttention,
             reason,
           };
         }
@@ -148,6 +164,7 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
         iconId: upgradedSpec.iconId,
         emoji: existingSplit.emoji || upgradedSpec.emoji,
         color: upgradedSpec.color,
+        attention: existingSplit.attention,
         reason,
       };
     }
@@ -160,6 +177,26 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
       customEmojis: config.icons?.customEmojis,
       customSvgMap: config.icons?.customSvgMap,
     });
+
+    // If only the attention marker changed (set, switched, or cleared), promote keep -> rename
+    // while keeping the existing title wording and category emoji completely untouched.
+    if (attentionChanged && currentTitle.trim()) {
+      const nextTitle = applyAttentionToTitle(currentTitle, nextAttention);
+      if (nextTitle && nextTitle !== currentTitle && [...nextTitle].length <= 52) {
+        return {
+          action: 'rename',
+          title: nextTitle,
+          body: existingSplit.body || currentTitle,
+          category: spec.category,
+          iconId: spec.iconId,
+          emoji: existingSplit.emoji || spec.emoji,
+          color: spec.color,
+          attention: nextAttention,
+          reason,
+        };
+      }
+    }
+
     return {
       action: 'keep',
       title: currentTitle,
@@ -168,14 +205,15 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
       iconId: spec.iconId,
       emoji: existingSplit.emoji || spec.emoji,
       color: spec.color,
+      attention: existingSplit.attention,
       reason,
     };
   }
 
   let rawTitle = String(rawCandidate.title || '').trim();
-  // Strip any leading emoji if model ignored instructions and prepended one
-  const stripped = splitLeadingEmoji(rawTitle);
-  let body = stripped.emoji ? stripped.body.trim() : rawTitle;
+  // Strip any leading attention or category emoji if model ignored instructions and prepended one
+  const stripped = splitTitlePrefixes(rawTitle);
+  let body = (stripped.attention !== 'none' || stripped.emoji) ? stripped.body.trim() : rawTitle;
 
   if (!projectRule?.keepProjectPrefix) {
     body = normalizeProjectPrefix(body, projectHint);
@@ -195,10 +233,11 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
     body,
     emoji: spec.emoji,
     mode,
+    attention: nextAttention,
   });
 
-  if ([...displayTitle].length > 48) {
-    throw new Error(`Final title exceeds 48 characters: ${[...displayTitle].length}`);
+  if ([...displayTitle].length > 52) {
+    throw new Error(`Final title exceeds 52 characters: ${[...displayTitle].length}`);
   }
 
   return {
@@ -209,6 +248,7 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
     iconId: spec.iconId,
     emoji: spec.emoji,
     color: spec.color,
+    attention: nextAttention,
     reason,
   };
 }

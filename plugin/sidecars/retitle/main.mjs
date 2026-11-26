@@ -13,7 +13,7 @@ import { layoutPaths, pluginRootDir } from '../../lib/paths.mjs';
 import { AntigravityStorage } from '../../lib/storage.mjs';
 
 const PLUGIN_ROOT = pluginRootDir(new URL('../../lib/paths.mjs', import.meta.url).href);
-const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.1.0';
+const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.2.0';
 
 function buildOverlayPayload(dataDir, registry) {
   const config = loadConfig(dataDir);
@@ -32,6 +32,7 @@ function buildOverlayPayload(dataDir, registry) {
       color: entry?.color || spec.color,
       fill: spec.fill,
       emoji: spec.emoji,
+      attention: entry?.attention || 'none',
     };
   }
   const emojiSpecs = {};
@@ -59,6 +60,7 @@ function buildOverlayPayload(dataDir, registry) {
   return {
     enabled: config.enabled,
     mode: config.icons?.mode || 'svg_overlay',
+    attentionEnabled: config.attention?.enabled !== false,
     iconMap: resolvedMap,
     emojiSpecs,
   };

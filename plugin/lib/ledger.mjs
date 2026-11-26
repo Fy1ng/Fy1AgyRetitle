@@ -150,6 +150,7 @@ export function updateIconMap(dataDir, conversationId, entry) {
       iconId: entry.iconId,
       emoji: entry.emoji,
       color: entry.color,
+      attention: entry.attention || 'none',
       updatedAt: Date.now(),
     };
   }

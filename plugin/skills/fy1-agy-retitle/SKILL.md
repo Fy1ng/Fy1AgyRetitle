@@ -27,6 +27,11 @@ metadata:
   `node "<入口>" batch --limit 20`
 - **执行批量整理历史旧会话（自动创建备份快照，仅在用户确认后执行）**：
   `node "<入口>" batch --limit 20 --apply`
+- **扫描历史会话最后一条回复，为待确认/未完结会话打上开头标记（`❓ 待确认` / `⏳ 未完`）**：
+  - 仅预览不写盘：`node "<入口>" attention --limit 500`
+  - 应用标记（自动备份快照）：`node "<入口>" attention --apply --limit 500 --concurrency 4`
+  - 手动清除单个或全部标记：`node "<入口>" attention --clear <会话ID>` / `node "<入口>" attention --clear-all`
+  - 开关或调整严格度：`node "<入口>" configure --attention on|off --attention-strictness strict|relaxed`
 - **撤销最近一次或指定会话/批次的改名**：
   `node "<入口>" undo`
   `node "<入口>" undo <会话ID>`

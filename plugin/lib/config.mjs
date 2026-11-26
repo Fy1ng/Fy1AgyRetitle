@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteJson, readJsonFile } from './lock.mjs';
 
-export const POLICY_VERSION = 1;
+export const POLICY_VERSION = 2;
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
@@ -25,6 +25,10 @@ export const DEFAULT_CONFIG = Object.freeze({
     mode: 'svg_overlay', // 'svg_overlay' | 'emoji_only' | 'svg_only'
     customEmojis: {},
     customSvgMap: {},
+  },
+  attention: {
+    enabled: true,
+    strictness: 'strict', // 'strict' | 'relaxed'
   },
   projects: {
     ignorePaths: [],
@@ -68,6 +72,12 @@ export function validateConfig(cfg) {
   }
   if (!['svg_overlay', 'emoji_only', 'svg_only'].includes(cfg.icons?.mode)) {
     throw new Error(`Unsupported icons.mode: ${cfg.icons?.mode}`);
+  }
+  if (typeof cfg.attention?.enabled !== 'boolean') {
+    throw new Error('config.attention.enabled must be boolean');
+  }
+  if (!['strict', 'relaxed'].includes(cfg.attention?.strictness)) {
+    throw new Error(`Unsupported attention.strictness: ${cfg.attention?.strictness}`);
   }
   const ranges = [
     ['recentTurns', 3, 10],

@@ -7,7 +7,17 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { isIgnoredWorkspace, loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../plugin/lib/config.mjs';
-import { buildSvgMarkup, formatDisplayTitle, inferSpecFromTitle, loadIconRegistry, resolveIconSpec, splitLeadingEmoji } from '../plugin/lib/icons.mjs';
+import {
+  applyAttentionToTitle,
+  buildSvgMarkup,
+  formatDisplayTitle,
+  inferSpecFromTitle,
+  loadIconRegistry,
+  resolveIconSpec,
+  splitAttentionPrefix,
+  splitLeadingEmoji,
+  splitTitlePrefixes,
+} from '../plugin/lib/icons.mjs';
 import { callOpenAiCompatible, extractJsonObject } from '../plugin/lib/llm/openai.mjs';
 import { isTrivialContext } from '../plugin/lib/llm/router.mjs';
 import { buildCliPrompt } from '../plugin/lib/llm/agy-cli.mjs';
@@ -15,7 +25,7 @@ import { withFileLock } from '../plugin/lib/lock.mjs';
 import { fileUriToPath } from '../plugin/lib/paths.mjs';
 import { parsePbtxtAnnotation, replacePbtxtTitle } from '../plugin/lib/storage.mjs';
 import { buildSnapshot, deriveProjectHint, readTranscriptTurns } from '../plugin/lib/transcript.mjs';
-import { normalizeProjectPrefix, validateCandidate, validateTitleBody } from '../plugin/lib/validator.mjs';
+import { isFormattedTitle, normalizeProjectPrefix, validateCandidate, validateTitleBody } from '../plugin/lib/validator.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugin');
 
@@ -53,6 +63,28 @@ test('splitLeadingEmoji handles standard, VS16, and plain titles across modes', 
 
   assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_overlay' }), '🎨 登录页｜布局优化');
   assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_only' }), '登录页｜布局优化');
+  assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_overlay', attention: 'awaiting_confirmation' }), '❓ 🎨 登录页｜布局优化');
+  assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_only', attention: 'incomplete' }), '⏳ 登录页｜布局优化');
+
+  assert.deepEqual(splitAttentionPrefix('❓ 🐛 登录｜修复'), {
+    attention: 'awaiting_confirmation',
+    attentionEmoji: '❓',
+    attentionRaw: '❓ ',
+    rest: '🐛 登录｜修复',
+  });
+  assert.deepEqual(splitTitlePrefixes('⏳ ✨ 新功能｜实现'), {
+    attention: 'incomplete',
+    attentionEmoji: '⏳',
+    emoji: '✨',
+    body: '新功能｜实现',
+  });
+  assert.equal(applyAttentionToTitle('❓ 🐛 登录｜修复', 'incomplete'), '⏳ 🐛 登录｜修复');
+  assert.equal(applyAttentionToTitle('⏳ 🐛 登录｜修复', 'none'), '🐛 登录｜修复');
+
+  const reg = loadIconRegistry(PLUGIN_ROOT);
+  assert.equal(inferSpecFromTitle(reg, '❓ 🐛 登录｜修复').category, 'bugfix');
+  assert.equal(isFormattedTitle('❓ 🐛 登录｜修复', reg, 'svg_overlay'), true);
+  assert.equal(isFormattedTitle('⏳ 登录｜修复', reg, 'svg_only'), true);
 });
 
 test('validator allows scoped npm packages while blocking emails, URLs, secrets, and paths', () => {
@@ -117,6 +149,23 @@ test('validator allows scoped npm packages while blocking emails, URLs, secrets,
     assert.equal(alignedKeep.category, 'research');
     assert.equal(alignedKeep.iconId, 'cat:research');
     assert.equal(alignedKeep.emoji, '🔎');
+
+    // Attention prefix transition on action: 'keep' promotes to rename (set & clear) while preserving wording
+    const setAttn = validateCandidate(
+      { action: 'keep', category: 'bugfix', icon: '', attention: 'awaiting_confirmation', title: '登录｜修复', reason: '等待确认' },
+      { currentTitle: '🐛 登录｜修复', registry: reg, config: cfg },
+    );
+    assert.equal(setAttn.action, 'rename');
+    assert.equal(setAttn.title, '❓ 🐛 登录｜修复');
+    assert.equal(setAttn.attention, 'awaiting_confirmation');
+
+    const clearAttn = validateCandidate(
+      { action: 'keep', category: 'bugfix', icon: '', attention: 'none', title: '登录｜修复', reason: '已完结' },
+      { currentTitle: '❓ 🐛 登录｜修复', registry: reg, config: cfg },
+    );
+    assert.equal(clearAttn.action, 'rename');
+    assert.equal(clearAttn.title, '🐛 登录｜修复');
+    assert.equal(clearAttn.attention, 'none');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -145,25 +194,31 @@ test('transcript parser extracts user requests, final assistant replies, and art
     fs.writeFileSync(path.join(brainDir, 'implementation_plan.md'), '# Redis Session Fix Plan\nDetails...', 'utf8');
 
     const tpath = path.join(logDir, 'transcript.jsonl');
+    const longTail = `${'过程说明 '.repeat(400)}请确认是否按方案 A 合并到 main 分支？`;
     const lines = [
       {
         step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE',
         content: '<USER_REQUEST>\n修一下这个报错\n</USER_REQUEST>\n<ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>',
       },
-      { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', tool_calls: [{ name: 'read_file' }] },
-      { step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', content: '已定位 Redis 键过期问题。' },
+      {
+        step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE',
+        tool_calls: [{ name: 'write_file', args: { ArtifactMetadata: { RequestFeedback: true } } }],
+      },
+      { step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', content: longTail },
     ];
     fs.writeFileSync(tpath, lines.map(l => JSON.stringify(l)).join('\n'), 'utf8');
 
     const turns = readTranscriptTurns(tpath);
     assert.equal(turns.length, 1);
     assert.equal(turns[0].messages[0].text, '修一下这个报错');
-    assert.equal(turns[0].messages[1].text, '已定位 Redis 键过期问题。');
+    assert.ok(turns[0].messages[1].text.includes('请确认是否按方案 A 合并到 main 分支'));
 
     const cfg = loadConfig(tmp);
     const snap = buildSnapshot({ id: cid, name: 'Init', cwd: path.join(tmp, 'my-app'), turns }, cfg, { appDir: tmp });
     assert.equal(snap.projectHint, 'my-app');
     assert.ok(snap.context.artifact_hints.some(h => h.includes('Redis Session Fix Plan')));
+    assert.ok(snap.context.last_assistant_reply.includes('请确认是否按方案 A 合并到 main 分支'));
+    assert.equal(snap.context.last_turn_signals.has_feedback_artifact, true);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

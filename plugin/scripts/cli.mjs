@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { clearAllAttention, runBatchAttentionScan, setConversationAttention } from '../lib/attention.mjs';
 import { runBatchRetitle, scanHistoricalCandidates } from '../lib/batch.mjs';
 import { createCdpBridge, readDebugPort } from '../lib/cdp.mjs';
 import { loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../lib/config.mjs';
@@ -15,7 +16,7 @@ import { loadIconRegistry } from '../lib/icons.mjs';
 import { buildUsageReport, readHistory } from '../lib/ledger.mjs';
 import { findAgyBinary } from '../lib/llm/agy-cli.mjs';
 import { findCodexBinary } from '../lib/llm/codex-cli.mjs';
-import { generateCandidate } from '../lib/llm/router.mjs';
+import { generateAttentionAssessment, generateCandidate } from '../lib/llm/router.mjs';
 import { atomicWriteJson, readJsonFile } from '../lib/lock.mjs';
 import { devToolsPortFile, findAgyNode, layoutPaths, pluginRootDir } from '../lib/paths.mjs';
 import { AntigravityStorage } from '../lib/storage.mjs';
@@ -52,7 +53,7 @@ function outJson(obj) {
 async function createLiveBackend(paths, { connectCdp = false } = {}) {
   let cdp = null;
   if (connectCdp) {
-    cdp = createCdpBridge();
+    cdp = createCdpBridge({ disposeOnStop: false });
     try { await cdp.pollOnce(); } catch {}
     if (!cdp.health().connected) {
       await cdp.stop();
@@ -150,10 +151,11 @@ async function main() {
         'scan [--limit 50] [--all] [--include-manual]',
         'rename [uuid] [--apply] [--force]',
         'batch [--apply] [--limit 20] [--all] [--include-manual] [--project <id>]',
+        'attention [--apply] [--limit 500] [--concurrency 4] [--include-manual] [--project <id>] | attention --clear <uuid> | attention --clear-all | attention --set <uuid> <awaiting_confirmation|incomplete|none>',
         'undo [uuid] [--batch <batchId>]',
         'lock [uuid] | unlock [uuid]',
         'pause | resume',
-        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--auto-backfill on|off] [--agy-bin <path>]',
+        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--attention on|off] [--attention-strictness strict|relaxed] [--auto-backfill on|off] [--agy-bin <path>]',
       ],
     });
     return;
@@ -221,6 +223,13 @@ async function main() {
     if (flags['icon-mode']) {
       patch.icons = { ...(patch.icons || {}), mode: String(flags['icon-mode']) };
     }
+    if (flags.attention !== undefined) {
+      const on = ['on', 'true', '1', true].includes(flags.attention);
+      patch.attention = { ...(patch.attention || {}), enabled: on };
+    }
+    if (flags['attention-strictness']) {
+      patch.attention = { ...(patch.attention || {}), strictness: String(flags['attention-strictness']) };
+    }
     if (flags['auto-backfill'] !== undefined) {
       const on = ['on', 'true', '1', true].includes(flags['auto-backfill']);
       patch.autoBackfill = { enabled: on };
@@ -279,6 +288,85 @@ async function main() {
           const tag = result.status === 'renamed'
             ? `${result.previous_title} => ${result.title} [${result.icon_id}]`
             : `${result.status}${result.title ? `: ${result.title}` : ''}${result.message ? `: ${result.message}` : ''}`;
+          process.stderr.write(`[${done}/${total}] ${tag}\n`);
+        },
+      });
+      outJson(res);
+      return;
+    }
+
+    if (command === 'attention') {
+      if (flags['clear-all']) {
+        const res = await clearAllAttention({
+          backend,
+          dataDir: paths.dataDir,
+          config,
+          registry,
+          apply: !flags['dry-run'],
+          limit: Number(flags.limit || 500),
+        });
+        outJson(res);
+        return;
+      }
+      if (flags.clear) {
+        const targetId = typeof flags.clear === 'string'
+          ? flags.clear
+          : (positional[0] || process.env.ANTIGRAVITY_CONVERSATION_ID || '');
+        const res = await setConversationAttention({
+          backend,
+          dataDir: paths.dataDir,
+          config,
+          registry,
+          conversationId: targetId,
+          attention: 'none',
+          reason: '手动清除待办标记',
+          apply: !flags['dry-run'],
+        });
+        outJson(res);
+        return;
+      }
+      if (flags.set) {
+        const targetId = typeof flags.set === 'string' && positional.length >= 1
+          ? flags.set
+          : (positional[0] || process.env.ANTIGRAVITY_CONVERSATION_ID || '');
+        const targetState = typeof flags.set === 'string' && positional.length >= 1
+          ? positional[0]
+          : (positional[1] || String(flags.set));
+        const res = await setConversationAttention({
+          backend,
+          dataDir: paths.dataDir,
+          config,
+          registry,
+          conversationId: targetId,
+          attention: targetState,
+          reason: '手动设置待办标记',
+          apply: !flags['dry-run'],
+        });
+        outJson(res);
+        return;
+      }
+      const concurrency = Number(flags.concurrency || 4);
+      const res = await runBatchAttentionScan({
+        backend,
+        assessor: (payload, opts) => generateAttentionAssessment({
+          dataDir: paths.dataDir,
+          conversationId: opts?.conversationId || 'attention',
+          config,
+          payload,
+          pluginRoot: PLUGIN_ROOT,
+        }),
+        dataDir: paths.dataDir,
+        config,
+        registry,
+        apply: Boolean(flags.apply),
+        limit: Number(flags.limit || 500),
+        includeManual: flags['skip-manual'] ? false : true,
+        projectId: String(flags.project || ''),
+        concurrency: Number.isFinite(concurrency) ? concurrency : 4,
+        onProgress: flags.quiet ? null : ({ done, total, result }) => {
+          const tag = (result.status === 'marked' || result.status === 'cleared' || result.status === 'preview')
+            ? `[${result.attention}] ${result.previous_title || ''} => ${result.title}`
+            : `${result.status}${result.attention ? ` (${result.attention})` : ''}${result.message ? `: ${result.message}` : ''}`;
           process.stderr.write(`[${done}/${total}] ${tag}\n`);
         },
       });

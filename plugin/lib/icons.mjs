@@ -78,6 +78,50 @@ export function resolveIconSpec(registry, { category = 'chat', icon = '', custom
   };
 }
 
+export const ATTENTION_STATES = Object.freeze({
+  none: {
+    id: 'none',
+    emoji: '',
+    label: '',
+  },
+  awaiting_confirmation: {
+    id: 'awaiting_confirmation',
+    emoji: '❓',
+    label: '待确认',
+  },
+  incomplete: {
+    id: 'incomplete',
+    emoji: '⏳',
+    label: '未完',
+  },
+});
+
+export function normalizeAttention(value) {
+  const s = String(value || '').trim().toLowerCase();
+  if (s === 'awaiting_confirmation' || s === 'confirm' || s === 'pending_confirmation' || s === '❓') {
+    return 'awaiting_confirmation';
+  }
+  if (s === 'incomplete' || s === 'unfinished' || s === 'pending' || s === '⏳') {
+    return 'incomplete';
+  }
+  return 'none';
+}
+
+export function splitAttentionPrefix(title) {
+  const text = String(title || '');
+  const m = text.match(/^(❓|⏳)\uFE0F?\s+([\s\S]*)$/u);
+  if (!m) {
+    return { attention: 'none', attentionEmoji: '', attentionRaw: '', rest: text };
+  }
+  const attention = m[1] === '❓' ? 'awaiting_confirmation' : 'incomplete';
+  return {
+    attention,
+    attentionEmoji: m[1],
+    attentionRaw: text.slice(0, text.length - m[2].length),
+    rest: m[2],
+  };
+}
+
 /**
  * Detect whether a title begins with a single emoji prefix followed by a space (e.g. "🐛 对象｜目标").
  */
@@ -88,10 +132,35 @@ export function splitLeadingEmoji(title) {
   return { emoji: match[1], body: match[2] };
 }
 
-export function formatDisplayTitle({ body, emoji, mode = 'svg_overlay' }) {
+/**
+ * Split optional attention prefix ("❓ " / "⏳ ") and optional category emoji prefix ("🐛 ").
+ */
+export function splitTitlePrefixes(title) {
+  const att = splitAttentionPrefix(title);
+  const cat = splitLeadingEmoji(att.rest);
+  return {
+    attention: att.attention,
+    attentionEmoji: att.attentionEmoji,
+    emoji: cat.emoji,
+    body: cat.body,
+  };
+}
+
+export function applyAttentionToTitle(title, attention = 'none') {
+  const att = normalizeAttention(attention);
+  const { rest } = splitAttentionPrefix(String(title || '').trim());
+  const cleanRest = rest.trim();
+  if (!cleanRest) return '';
+  const meta = ATTENTION_STATES[att];
+  return meta?.emoji ? `${meta.emoji} ${cleanRest}` : cleanRest;
+}
+
+export function formatDisplayTitle({ body, emoji, mode = 'svg_overlay', attention = 'none' }) {
   const cleanBody = String(body || '').trim();
-  if (mode === 'svg_only') return cleanBody;
-  return emoji ? `${emoji} ${cleanBody}` : cleanBody;
+  const base = mode === 'svg_only'
+    ? cleanBody
+    : (emoji ? `${emoji} ${cleanBody}` : cleanBody);
+  return applyAttentionToTitle(base, attention);
 }
 
 export function buildSvgMarkup(spec, size = 15) {
@@ -103,7 +172,7 @@ export function buildSvgMarkup(spec, size = 15) {
 }
 
 export function inferSpecFromTitle(registry, title, configIcons = {}) {
-  const { emoji } = splitLeadingEmoji(title);
+  const { emoji } = splitTitlePrefixes(title);
   if (!emoji) return null;
   const customEmojis = configIcons.customEmojis || {};
   for (const [catId, customEmoji] of Object.entries(customEmojis)) {

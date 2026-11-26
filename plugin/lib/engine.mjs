@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProjectRule, isIgnoredWorkspace, loadConfig, POLICY_VERSION } from './config.mjs';
+import { splitAttentionPrefix } from './icons.mjs';
 import { readIconMap, readRecentAudit, recordAudit, recordHistory, readHistory, updateIconMapSafe } from './ledger.mjs';
 import { atomicWriteJson, readJsonFile, sleep, withFileLock, withWorkerSlot } from './lock.mjs';
 import { buildSnapshot } from './transcript.mjs';
@@ -33,6 +34,11 @@ export function threadStatePath(dataDir, conversationId) {
 function confirmationSkipCount(conversation, state, config, registry, appDir) {
   if (state.policy_version !== POLICY_VERSION || !state.last_fingerprint) return 0;
   const current = String(conversation.name || '').trim();
+  // Never skip confirmation turns when the conversation currently has an active attention marker,
+  // because the user's confirmation ("好/确认") is exactly what resolves and clears the marker!
+  if ((state.last_attention && state.last_attention !== 'none') || splitAttentionPrefix(current).attention !== 'none') {
+    return 0;
+  }
   if (!isFormattedTitle(current, registry, config.icons?.mode)) return 0;
 
   const turns = (conversation.turns || []).filter(t =>
@@ -162,13 +168,14 @@ export async function processConversation({
       return { status: 'unchanged', conversation_id: cid, title: before.title };
     }
 
-    // Same user turn triggered repeatedly by background sub-tasks
+    // Same user turn triggered repeatedly by background sub-tasks (only skip if assistant reply didn't advance)
     if (
       fromHook &&
       !force &&
       !reclassify &&
       state.policy_version === POLICY_VERSION &&
       state.last_turn_id === before.latestId &&
+      state.last_assistant_step_index === before.lastAssistantStepIndex &&
       isFormattedTitle(before.title, registry, config.icons?.mode)
     ) {
       state.last_fingerprint = before.fingerprint;
@@ -203,6 +210,7 @@ export async function processConversation({
           action: 'keep',
           category: state.last_category || 'chat',
           icon: state.last_icon_id || '',
+          attention: 'none',
           title: before.title,
           reason: '新增内容仅为确认，保留稳定标题',
         };
@@ -281,6 +289,7 @@ export async function processConversation({
       icon_id: validated.iconId,
       emoji: validated.emoji,
       color: validated.color,
+      attention: validated.attention,
       reason: validated.reason,
       previous_title: before.title,
       read_backend: conv.read_backend || '',
@@ -305,6 +314,7 @@ export async function processConversation({
     Object.assign(state, {
       last_seen_title: before.title,
       last_turn_id: before.latestId,
+      last_assistant_step_index: before.lastAssistantStepIndex,
       scope_key: before.scopeKey,
       updated_at: Math.floor(Date.now() / 1000),
       policy_version: POLICY_VERSION,
@@ -324,6 +334,7 @@ export async function processConversation({
       state.last_generated_title = validated.title;
       state.last_category = validated.category;
       state.last_icon_id = validated.iconId;
+      state.last_attention = validated.attention;
       delete state.pending_title;
 
       const iconMap = await updateIconMapSafe(dataDir, cid, {
@@ -331,6 +342,7 @@ export async function processConversation({
         iconId: validated.iconId,
         emoji: validated.emoji,
         color: validated.color,
+        attention: validated.attention,
       });
       if (onIconUpdated) {
         try { await onIconUpdated(iconMap); } catch {}
@@ -352,6 +364,7 @@ export async function processConversation({
       result.write_backend = writeBackend;
     } else {
       result.status = 'kept';
+      state.last_attention = validated.attention;
       if (reclassify || !readIconMap(dataDir)[cid]) {
         state.last_category = validated.category;
         state.last_icon_id = validated.iconId;
@@ -360,6 +373,7 @@ export async function processConversation({
           iconId: validated.iconId,
           emoji: validated.emoji,
           color: validated.color,
+          attention: validated.attention,
         });
         if (onIconUpdated) {
           try { await onIconUpdated(iconMap); } catch {}

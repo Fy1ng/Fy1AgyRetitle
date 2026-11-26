@@ -30,6 +30,29 @@ export function cleanAssistantText(raw) {
   return raw.replace(/<SYSTEM_MESSAGE>[\s\S]*?<\/SYSTEM_MESSAGE>/g, '').trim();
 }
 
+function formatHeadTail(text, maxChars = 1600, headChars = 450) {
+  const s = String(text || '').trim();
+  if (s.length <= maxChars) return s;
+  const tailChars = Math.max(200, maxChars - headChars - 5);
+  return `${s.slice(0, headChars)}\n...\n${s.slice(-tailChars)}`;
+}
+
+function extractToolName(tc) {
+  if (!tc || typeof tc !== 'object') return '';
+  return String(tc.name || tc.tool_name || tc.function?.name || '').trim();
+}
+
+function toolHasFeedbackRequest(tc) {
+  try {
+    const args = tc?.args || tc?.arguments || tc?.function?.arguments;
+    if (!args) return false;
+    const obj = typeof args === 'string' ? JSON.parse(args) : args;
+    return Boolean(obj?.ArtifactMetadata?.RequestFeedback === true || obj?.RequestFeedback === true);
+  } catch {
+    return false;
+  }
+}
+
 export function readTranscriptTurns(transcriptPath) {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
   let raw;
@@ -60,22 +83,50 @@ export function readTranscriptTurns(transcriptPath) {
       current = {
         id: stepIdx != null ? String(stepIdx) : String(turns.length),
         step_index: Number.isInteger(stepIdx) ? stepIdx : turns.length,
+        last_step_index: Number.isInteger(stepIdx) ? stepIdx : turns.length,
         status: entry.status || 'DONE',
         raw_user_text: cleaned,
         has_attachments: hasAttachments,
         messages: cleaned ? [{ role: 'user', text: cleaned }] : [],
+        last_assistant_full: '',
+        tail_signals: {
+          ended_with_error: false,
+          pending_tool_names: [],
+          has_feedback_artifact: false,
+          has_unanswered_user: true,
+        },
       };
       turns.push(current);
-    } else if (etype === 'PLANNER_RESPONSE' && current) {
-      const content = entry.content;
-      const hasTools = Array.isArray(entry.tool_calls) && entry.tool_calls.length > 0;
-      if (typeof content === 'string' && content.trim() && !hasTools) {
-        const cleaned = cleanAssistantText(content);
-        if (cleaned) {
+    } else if (current) {
+      if (Number.isInteger(stepIdx)) current.last_step_index = stepIdx;
+      if (etype === 'PLANNER_RESPONSE') {
+        const content = entry.content;
+        const toolCalls = Array.isArray(entry.tool_calls) ? entry.tool_calls : [];
+        const hasTools = toolCalls.length > 0;
+        const cleaned = typeof content === 'string' && content.trim() ? cleanAssistantText(content) : '';
+        if (hasTools) {
+          const names = toolCalls.map(extractToolName).filter(Boolean);
+          current.tail_signals.pending_tool_names = names;
+          if (toolCalls.some(toolHasFeedbackRequest)) {
+            current.tail_signals.has_feedback_artifact = true;
+          }
+          if (cleaned && !current.last_assistant_full) {
+            current.last_assistant_full = cleaned;
+          }
+          current.tail_signals.ended_with_error = entry.status === 'ERROR';
+        } else if (cleaned) {
           current.messages = current.messages.filter(m => m.role === 'user');
           current.messages.push({ role: 'assistant', text: cleaned });
           current.assistant_step_index = stepIdx;
+          current.last_assistant_full = cleaned;
+          current.tail_signals.pending_tool_names = [];
+          current.tail_signals.has_unanswered_user = false;
+          current.tail_signals.ended_with_error = entry.status === 'ERROR';
+        } else if (entry.status === 'ERROR') {
+          current.tail_signals.ended_with_error = true;
         }
+      } else if (etype === 'ERROR_MESSAGE') {
+        current.tail_signals.ended_with_error = true;
       }
     }
   }
@@ -146,7 +197,21 @@ export function buildSnapshot(conversation, config, { appDir = '' } = {}) {
     originalGoal = String(firstUser?.text || '').slice(0, 800);
   }
 
-  const latestId = effective.length > 0 ? effective[effective.length - 1].id : null;
+  const lastTurn = effective.length > 0 ? effective[effective.length - 1] : null;
+  const latestId = lastTurn ? lastTurn.id : null;
+  const lastAssistantStepIndex = lastTurn ? (lastTurn.assistant_step_index ?? lastTurn.last_step_index ?? null) : null;
+  const lastAssistantReply = lastTurn?.last_assistant_full
+    ? formatHeadTail(lastTurn.last_assistant_full, 1600, 450)
+    : '';
+  const tailSignals = lastTurn?.tail_signals || null;
+  const hasNotableSignals = Boolean(
+    tailSignals && (
+      tailSignals.ended_with_error ||
+      tailSignals.has_feedback_artifact ||
+      tailSignals.has_unanswered_user ||
+      (Array.isArray(tailSignals.pending_tool_names) && tailSignals.pending_tool_names.length > 0)
+    )
+  );
   const projectHint = deriveProjectHint(conversation);
 
   // Add artifact title hints only if user turns are very short or contain attachments
@@ -164,6 +229,8 @@ export function buildSnapshot(conversation, config, { appDir = '' } = {}) {
     project_hint: projectHint,
     original_goal: originalGoal,
     recent_turns: recent,
+    ...(lastAssistantReply ? { last_assistant_reply: lastAssistantReply } : {}),
+    ...(hasNotableSignals ? { last_turn_signals: tailSignals } : {}),
     ...(artifactHints.length ? { artifact_hints: artifactHints } : {}),
   };
 
@@ -171,6 +238,8 @@ export function buildSnapshot(conversation, config, { appDir = '' } = {}) {
     policy_version: POLICY_VERSION,
     project_hint: projectHint,
     latest_id: latestId,
+    last_assistant_step_index: lastAssistantStepIndex,
+    last_assistant_reply: lastAssistantReply,
     effective: selected.map(t => ({ id: t.id, messages: t.messages })),
   });
   const fingerprint = crypto.createHash('sha256').update(signature, 'utf8').digest('hex');
@@ -180,6 +249,9 @@ export function buildSnapshot(conversation, config, { appDir = '' } = {}) {
   return {
     title,
     latestId,
+    lastAssistantStepIndex,
+    lastAssistantReply,
+    tailSignals,
     fingerprint,
     context,
     hasMessages: effective.length > 0,

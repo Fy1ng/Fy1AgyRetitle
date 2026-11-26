@@ -31,6 +31,12 @@ Pick:
 - `category`: exactly one ID from `available_categories` based on the **primary ongoing artifact/work** (keep category stable across small steps unless the work fundamentally changes).
 - `icon`: either a specific technology/tool ID from `available_tech_icons` (e.g. `"tech:docker"`, `"tech:react"`, `"tech:python"`, `"tech:rust"`, `"tech:redis"`) ONLY when that specific technology is the central focus of the session, OR `""` to use the category's default vector icon.
 
+## Attention Marker (Strict Mode)
+Inspect `last_assistant_reply` (especially its ending!) and `last_turn_signals` to classify `attention` as one of `"none"`, `"awaiting_confirmation"`, or `"incomplete"`:
+- `"awaiting_confirmation"`: ONLY when the assistant's last reply explicitly **pauses and waits for the user** before work can proceed or close — e.g. asking the user to approve a plan/design, choose between options, confirm merging/deploying/overwriting, provide missing required info, or complete a required manual action (login, CAPTCHA, payment, plugin enable/sign-in), OR `last_turn_signals` indicates an unanswered `ask_question` / `has_feedback_artifact`.
+- `"incomplete"`: ONLY when the assistant **explicitly stopped without finishing the user's requested task** — e.g. completed only part of the requested steps, hit an unresolved error/blocker/timeout/quota limit (`ended_with_error: true`), or explicitly listed remaining unfinished tasks that still need to be executed.
+- `"none"` (DEFAULT — strict mode): Use whenever the user's request was completed/verified or a self-contained question was fully answered. **DO NOT flag polite optional follow-ups** after a finished delivery (such as "如果你还有需要可以告诉我", "需要的话我也可以顺手做 1/2/3", "随时告诉我下一步", or offering optional extras the user did not ask for). When in doubt between `"none"` and flagging, choose `"none"`.
+
 ## Output Schema
 Output ONLY a single valid JSON object (no markdown fences, no commentary):
-{"action":"keep"|"rename","category":"<category_id>","icon":"<tech_icon_id_or_empty>","title":"<Object>｜<Goal>","reason":"<brief rationale under 60 chars>"}
+{"action":"keep"|"rename","category":"<category_id>","icon":"<tech_icon_id_or_empty>","attention":"none"|"awaiting_confirmation"|"incomplete","title":"<Object>｜<Goal>","reason":"<brief rationale under 60 chars>"}
