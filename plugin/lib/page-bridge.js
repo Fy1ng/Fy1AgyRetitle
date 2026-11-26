@@ -1,16 +1,39 @@
 (() => {
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
   const STYLE_ATTR = 'data-fy1-retitle-style';
   const ICON_CLASS = 'fy1-rt-icon';
   const ATT_CLASS = 'fy1-rt-att';
+  const MENU_CLASS = 'fy1-rt-att-menu';
   const MASK_ATTR = 'data-fy1-retitle-masked';
 
   const ATTENTION_META = {
-    awaiting_confirmation: { label: '待确认', cls: 'fy1-rt-att-confirm' },
-    incomplete: { label: '未完', cls: 'fy1-rt-att-incomplete' },
+    done: {
+      id: 'done',
+      emoji: '✅',
+      label: '✓',
+      menuLabel: '已完成',
+      cls: 'fy1-rt-att-done',
+      tooltip: '已完成 · 左键标为待确认 · 右键切换状态',
+    },
+    awaiting_confirmation: {
+      id: 'awaiting_confirmation',
+      emoji: '❓',
+      label: '待确认',
+      menuLabel: '待确认',
+      cls: 'fy1-rt-att-confirm',
+      tooltip: '待确认 · 左键标记完成 · 右键切换状态',
+    },
+    incomplete: {
+      id: 'incomplete',
+      emoji: '⏳',
+      label: '未完',
+      menuLabel: '未完结',
+      cls: 'fy1-rt-att-incomplete',
+      tooltip: '未完结 · 左键标记完成 · 右键切换状态',
+    },
   };
 
   let state = {
@@ -24,8 +47,11 @@
   let observer = null;
   let rafId = 0;
   let disposed = false;
+  let activeMenu = null;
   const measureCache = new Map();
   let measureCtx = null;
+  const pendingActions = [];
+  let actionSeq = 0;
 
   const fiberOf = el => {
     if (!el) return null;
@@ -74,12 +100,25 @@
       (document.head || document.documentElement).appendChild(style);
     }
     const dark = isDarkSurface();
+    const doneStyle = dark
+      ? 'background:rgba(34,197,94,0.16);color:#86EFAC;border:1px solid rgba(74,222,128,0.34);'
+      : 'background:#ECFDF5;color:#15803D;border:1px solid #86EFAC;';
+    const doneHover = dark
+      ? 'background:rgba(249,115,22,0.24);color:#FDBA74;border-color:rgba(251,146,60,0.55);'
+      : 'background:#FFF7ED;color:#C2410C;border-color:#FDBA74;';
     const confirmStyle = dark
       ? 'background:rgba(249,115,22,0.22);color:#FDBA74;border:1px solid rgba(251,146,60,0.48);'
       : 'background:#FFF7ED;color:#C2410C;border:1px solid #FDBA74;';
     const incompleteStyle = dark
       ? 'background:rgba(239,68,68,0.22);color:#FCA5A5;border:1px solid rgba(248,113,113,0.48);'
       : 'background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;';
+    const pendingHover = dark
+      ? 'background:rgba(34,197,94,0.26);color:#86EFAC;border-color:rgba(74,222,128,0.55);'
+      : 'background:#DCFCE7;color:#15803D;border-color:#4ADE80;';
+    const menuBg = dark
+      ? 'background:#1F2024;color:#F4F4F5;border:1px solid rgba(255,255,255,0.12);box-shadow:0 8px 24px rgba(0,0,0,0.45);'
+      : 'background:#FFFFFF;color:#18181B;border:1px solid #E4E4E7;box-shadow:0 8px 24px rgba(15,23,42,0.14);';
+    const menuHover = dark ? 'rgba(255,255,255,0.08)' : '#F4F4F5';
 
     style.textContent = `
       .${ATT_CLASS} {
@@ -97,14 +136,75 @@
         white-space: nowrap;
         flex: 0 0 auto;
         vertical-align: middle;
-        pointer-events: none;
+        pointer-events: auto;
+        position: relative;
+        z-index: 5;
+        cursor: pointer;
+        user-select: none;
         box-sizing: border-box;
+        transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 90ms ease;
+      }
+      .${ATT_CLASS}:active {
+        transform: scale(0.94);
+      }
+      .${ATT_CLASS}.fy1-rt-att-done {
+        width: 16px;
+        padding: 0;
+        font-size: 10px;
+        font-weight: 700;
+        ${doneStyle}
+      }
+      .${ATT_CLASS}.fy1-rt-att-done:hover {
+        ${doneHover}
       }
       .${ATT_CLASS}.fy1-rt-att-confirm {
         ${confirmStyle}
       }
       .${ATT_CLASS}.fy1-rt-att-incomplete {
         ${incompleteStyle}
+      }
+      .${ATT_CLASS}.fy1-rt-att-confirm:hover,
+      .${ATT_CLASS}.fy1-rt-att-incomplete:hover {
+        ${pendingHover}
+      }
+      .${MENU_CLASS} {
+        position: fixed;
+        z-index: 99999;
+        min-width: 112px;
+        padding: 4px;
+        border-radius: 8px;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+        ${menuBg}
+      }
+      .${MENU_CLASS}-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 5px 8px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: inherit;
+        font-size: 12px;
+        line-height: 1.25;
+        text-align: left;
+        cursor: pointer;
+      }
+      .${MENU_CLASS}-item:hover {
+        background: ${menuHover};
+      }
+      .${MENU_CLASS}-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        flex: 0 0 7px;
+      }
+      .${MENU_CLASS}-check {
+        margin-left: auto;
+        font-size: 11px;
+        opacity: 0.75;
       }
       .${ICON_CLASS} {
         display: inline-flex;
@@ -134,9 +234,11 @@
     let rest = s;
     let attention = 'none';
     let attentionFull = '';
-    const am = rest.match(/^(❓|⏳)\uFE0F?\s+/u);
+    const am = rest.match(/^(✅|❓|⏳)\uFE0F?\s+/u);
     if (am) {
-      attention = am[1] === '❓' ? 'awaiting_confirmation' : 'incomplete';
+      attention = am[1] === '✅'
+        ? 'done'
+        : (am[1] === '❓' ? 'awaiting_confirmation' : 'incomplete');
       attentionFull = am[0];
       rest = rest.slice(am[0].length);
     }
@@ -148,7 +250,18 @@
       attentionFull,
       emoji,
       emojiFull,
+      restWithoutAttention: rest,
     };
+  }
+
+  function applyAttentionPrefix(title, nextState) {
+    const trimmed = String(title || '').trim();
+    if (!trimmed) return '';
+    const { restWithoutAttention } = leadingPrefixes(trimmed);
+    const body = restWithoutAttention.trim();
+    if (!body) return trimmed;
+    const meta = ATTENTION_META[nextState];
+    return meta?.emoji ? `${meta.emoji} ${body}` : body;
   }
 
   function measurePrefixPx(titleSpan, prefixStr) {
@@ -202,6 +315,145 @@
     return state.emojiSpecs?.[lead.emoji] || state.emojiSpecs?.[normalized] || null;
   }
 
+  function closeMenu() {
+    if (activeMenu) {
+      try { activeMenu.remove(); } catch {}
+      activeMenu = null;
+    }
+  }
+
+  async function setRowAttention(cid, currentText, nextState) {
+    if (!cid || !currentText) return false;
+    const nextTitle = applyAttentionPrefix(currentText, nextState);
+    if (!nextTitle || nextTitle === currentText) return false;
+
+    const svc = getService();
+    if (!svc) return false;
+    await svc.updateConversationAnnotations([cid], { title: nextTitle }, true);
+
+    if (state.iconMap?.[cid]) {
+      state.iconMap[cid] = { ...state.iconMap[cid], attention: nextState };
+    }
+
+    const ev = {
+      actionId: `${Date.now()}-${++actionSeq}`,
+      type: 'set_attention',
+      conversationId: cid,
+      previousTitle: currentText,
+      newTitle: nextTitle,
+      attention: nextState,
+      timestamp: Date.now(),
+    };
+    let sentViaBinding = false;
+    try {
+      if (typeof globalThis.__fy1RetitleReportAction === 'function') {
+        globalThis.__fy1RetitleReportAction(JSON.stringify(ev));
+        sentViaBinding = true;
+      }
+    } catch {}
+    if (!sentViaBinding) {
+      pendingActions.push(ev);
+      if (pendingActions.length > 100) pendingActions.shift();
+    }
+    scheduleRender();
+    return true;
+  }
+
+  function openStateMenu(anchorEl, cid, currentText, currentState) {
+    closeMenu();
+    ensureStyle();
+    const menu = document.createElement('div');
+    menu.className = MENU_CLASS;
+    menu.setAttribute('role', 'menu');
+
+    const choices = [
+      { id: 'done', label: '已完成', dot: '#22C55E' },
+      { id: 'awaiting_confirmation', label: '待确认', dot: '#F97316' },
+      { id: 'incomplete', label: '未完结', dot: '#EF4444' },
+    ];
+
+    for (const ch of choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `${MENU_CLASS}-item`;
+      btn.innerHTML = `<span class="${MENU_CLASS}-dot" style="background:${ch.dot}"></span><span>${ch.label}</span>${currentState === ch.id ? `<span class="${MENU_CLASS}-check">✓</span>` : ''}`;
+      btn.addEventListener('mousedown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        void setRowAttention(cid, currentText, ch.id);
+      });
+      menu.appendChild(btn);
+    }
+
+    document.body.appendChild(menu);
+    const rect = anchorEl.getBoundingClientRect();
+    const mw = menu.offsetWidth || 116;
+    const mh = menu.offsetHeight || 96;
+    const left = Math.min(Math.max(6, rect.left), Math.max(6, window.innerWidth - mw - 6));
+    const top = rect.bottom + mh + 6 <= window.innerHeight
+      ? rect.bottom + 4
+      : Math.max(6, rect.top - mh - 4);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    activeMenu = menu;
+  }
+
+  function onGlobalPointerDown(e) {
+    if (activeMenu && !activeMenu.contains(e.target)) {
+      closeMenu();
+    }
+  }
+
+  function onGlobalKeyDown(e) {
+    if (e.key === 'Escape') closeMenu();
+  }
+
+  function onGlobalScroll() {
+    if (activeMenu) closeMenu();
+  }
+
+  function bindPillInteractions(attPill) {
+    if (attPill.dataset.fy1Bound === '1') return;
+    attPill.dataset.fy1Bound = '1';
+
+    const swallow = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+    attPill.addEventListener('pointerdown', swallow, true);
+    attPill.addEventListener('mousedown', swallow, true);
+    attPill.addEventListener('mouseup', swallow, true);
+
+    attPill.addEventListener('click', e => {
+      swallow(e);
+      closeMenu();
+      const cid = attPill.getAttribute('data-fy1-cid') || '';
+      const curState = attPill.getAttribute('data-fy1-att') || 'done';
+      const titleSpan = attPill.parentElement?.querySelector?.('span.truncate, .pt-run-title');
+      const currentText = (titleSpan?.textContent || '').trim();
+      if (!cid || !currentText) return;
+      // Left-click: pending -> done; done -> awaiting_confirmation
+      const nextState = curState === 'done' ? 'awaiting_confirmation' : 'done';
+      void setRowAttention(cid, currentText, nextState);
+    }, true);
+
+    attPill.addEventListener('contextmenu', e => {
+      swallow(e);
+      const cid = attPill.getAttribute('data-fy1-cid') || '';
+      const curState = attPill.getAttribute('data-fy1-att') || 'done';
+      const titleSpan = attPill.parentElement?.querySelector?.('span.truncate, .pt-run-title');
+      const currentText = (titleSpan?.textContent || '').trim();
+      if (!cid || !currentText) return;
+      openStateMenu(attPill, cid, currentText, curState);
+    }, true);
+  }
+
   function findRowTargets() {
     const nav = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document;
     const targets = [];
@@ -235,6 +487,7 @@
     const targets = findRowTargets();
 
     if (!active) {
+      closeMenu();
       for (const { container, titleSpan } of targets) clearRow(container, titleSpan);
       return;
     }
@@ -253,17 +506,21 @@
         continue;
       }
 
-      // 1. Attention pill (always leftmost before icon)
+      // 1. Clickable attention pill (leftmost before icon)
       let attPill = container.querySelector(`:scope > .${ATT_CLASS}`);
       if (attMeta) {
         if (!attPill) {
           attPill = document.createElement('span');
-          attPill.setAttribute('aria-hidden', 'true');
+          attPill.setAttribute('role', 'button');
           container.insertBefore(attPill, container.querySelector(`:scope > .${ICON_CLASS}`) || titleSpan);
         }
+        bindPillInteractions(attPill);
         const nextClass = `${ATT_CLASS} ${attMeta.cls}`;
         if (attPill.className !== nextClass) attPill.className = nextClass;
         if (attPill.textContent !== attMeta.label) attPill.textContent = attMeta.label;
+        if (attPill.getAttribute('data-fy1-cid') !== cid) attPill.setAttribute('data-fy1-cid', cid);
+        if (attPill.getAttribute('data-fy1-att') !== attMeta.id) attPill.setAttribute('data-fy1-att', attMeta.id);
+        if (attPill.getAttribute('title') !== attMeta.tooltip) attPill.setAttribute('title', attMeta.tooltip);
       } else if (attPill) {
         attPill.remove();
       }
@@ -316,7 +573,11 @@
     if (!root) return;
     observer = new MutationObserver(mutations => {
       for (const m of mutations) {
-        if (m.target?.classList?.contains?.(ICON_CLASS) || m.target?.classList?.contains?.(ATT_CLASS)) continue;
+        if (
+          m.target?.classList?.contains?.(ICON_CLASS) ||
+          m.target?.classList?.contains?.(ATT_CLASS) ||
+          m.target?.classList?.contains?.(MENU_CLASS)
+        ) continue;
         scheduleRender();
         break;
       }
@@ -337,6 +598,11 @@
     startObserver();
     renderAll();
     return { rendered: findRowTargets().length, mode: state.mode, enabled: state.enabled, version: VERSION };
+  }
+
+  function drainPendingActions() {
+    if (!pendingActions.length) return [];
+    return pendingActions.splice(0, pendingActions.length);
   }
 
   function listSummaries() {
@@ -382,8 +648,16 @@
     return true;
   }
 
+  document.addEventListener('pointerdown', onGlobalPointerDown, true);
+  document.addEventListener('keydown', onGlobalKeyDown, true);
+  window.addEventListener('scroll', onGlobalScroll, true);
+
   function dispose() {
     disposed = true;
+    closeMenu();
+    document.removeEventListener('pointerdown', onGlobalPointerDown, true);
+    document.removeEventListener('keydown', onGlobalKeyDown, true);
+    window.removeEventListener('scroll', onGlobalScroll, true);
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
@@ -403,6 +677,7 @@
   globalThis.__fy1AgyRetitleBridge = {
     version: VERSION,
     syncOverlay,
+    drainPendingActions,
     listSummaries,
     getConversationSummary,
     applyTitle,

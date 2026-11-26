@@ -84,6 +84,11 @@ export const ATTENTION_STATES = Object.freeze({
     emoji: '',
     label: '',
   },
+  done: {
+    id: 'done',
+    emoji: '✅',
+    label: '✓',
+  },
   awaiting_confirmation: {
     id: 'awaiting_confirmation',
     emoji: '❓',
@@ -96,7 +101,11 @@ export const ATTENTION_STATES = Object.freeze({
   },
 });
 
-export function normalizeAttention(value) {
+export function isActiveAttention(state) {
+  return state === 'awaiting_confirmation' || state === 'incomplete';
+}
+
+export function normalizeAttention(value, { defaultDone = false } = {}) {
   const s = String(value || '').trim().toLowerCase();
   if (s === 'awaiting_confirmation' || s === 'confirm' || s === 'pending_confirmation' || s === '❓') {
     return 'awaiting_confirmation';
@@ -104,16 +113,24 @@ export function normalizeAttention(value) {
   if (s === 'incomplete' || s === 'unfinished' || s === 'pending' || s === '⏳') {
     return 'incomplete';
   }
-  return 'none';
+  if (s === 'done' || s === 'completed' || s === 'finished' || s === 'ok' || s === '✅' || s === '✓') {
+    return 'done';
+  }
+  if (s === 'none' || s === 'off' || s === 'strip' || s === '') {
+    return defaultDone ? 'done' : 'none';
+  }
+  return defaultDone ? 'done' : 'none';
 }
 
 export function splitAttentionPrefix(title) {
   const text = String(title || '');
-  const m = text.match(/^(❓|⏳)\uFE0F?\s+([\s\S]*)$/u);
+  const m = text.match(/^(✅|❓|⏳)\uFE0F?\s+([\s\S]*)$/u);
   if (!m) {
     return { attention: 'none', attentionEmoji: '', attentionRaw: '', rest: text };
   }
-  const attention = m[1] === '❓' ? 'awaiting_confirmation' : 'incomplete';
+  const attention = m[1] === '✅'
+    ? 'done'
+    : (m[1] === '❓' ? 'awaiting_confirmation' : 'incomplete');
   return {
     attention,
     attentionEmoji: m[1],

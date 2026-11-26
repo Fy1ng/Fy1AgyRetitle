@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { clearAllAttention, runBatchAttentionScan, setConversationAttention } from '../lib/attention.mjs';
+import {
+  backfillDonePrefix,
+  clearAllAttention,
+  runBatchAttentionScan,
+  setConversationAttention,
+} from '../lib/attention.mjs';
 import { runBatchRetitle, scanHistoricalCandidates } from '../lib/batch.mjs';
 import { createCdpBridge, readDebugPort } from '../lib/cdp.mjs';
 import { loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../lib/config.mjs';
@@ -151,7 +156,7 @@ async function main() {
         'scan [--limit 50] [--all] [--include-manual]',
         'rename [uuid] [--apply] [--force]',
         'batch [--apply] [--limit 20] [--all] [--include-manual] [--project <id>]',
-        'attention [--apply] [--limit 500] [--concurrency 4] [--include-manual] [--project <id>] | attention --clear <uuid> | attention --clear-all | attention --set <uuid> <awaiting_confirmation|incomplete|none>',
+        'attention [--apply] [--limit 500] [--concurrency 4] [--skip-manual] [--project <id>] | attention --backfill-done [--dry-run] | attention --done <uuid> | attention --clear <uuid> [--strip] | attention --clear-all [--strip] | attention --set <uuid> <done|awaiting_confirmation|incomplete|none>',
         'undo [uuid] [--batch <batchId>]',
         'lock [uuid] | unlock [uuid]',
         'pause | resume',
@@ -296,6 +301,19 @@ async function main() {
     }
 
     if (command === 'attention') {
+      if (flags['backfill-done']) {
+        const res = await backfillDonePrefix({
+          backend,
+          dataDir: paths.dataDir,
+          config,
+          registry,
+          apply: !flags['dry-run'],
+          limit: Number(flags.limit || 500),
+          includeUnformatted: Boolean(flags['include-unformatted']),
+        });
+        outJson(res);
+        return;
+      }
       if (flags['clear-all']) {
         const res = await clearAllAttention({
           backend,
@@ -303,7 +321,26 @@ async function main() {
           config,
           registry,
           apply: !flags['dry-run'],
+          strip: Boolean(flags.strip),
           limit: Number(flags.limit || 500),
+        });
+        outJson(res);
+        return;
+      }
+      if (flags.done) {
+        const targetId = typeof flags.done === 'string'
+          ? flags.done
+          : (positional[0] || process.env.ANTIGRAVITY_CONVERSATION_ID || '');
+        const res = await setConversationAttention({
+          backend,
+          dataDir: paths.dataDir,
+          config,
+          registry,
+          conversationId: targetId,
+          attention: 'done',
+          reason: '手动标记为已完成',
+          apply: !flags['dry-run'],
+          isManual: true,
         });
         outJson(res);
         return;
@@ -312,15 +349,17 @@ async function main() {
         const targetId = typeof flags.clear === 'string'
           ? flags.clear
           : (positional[0] || process.env.ANTIGRAVITY_CONVERSATION_ID || '');
+        const targetState = flags.strip ? 'none' : (config.attention?.enabled !== false ? 'done' : 'none');
         const res = await setConversationAttention({
           backend,
           dataDir: paths.dataDir,
           config,
           registry,
           conversationId: targetId,
-          attention: 'none',
-          reason: '手动清除待办标记',
+          attention: targetState,
+          reason: flags.strip ? '手动移除状态前缀' : '手动标记为已完成',
           apply: !flags['dry-run'],
+          isManual: true,
         });
         outJson(res);
         return;
@@ -341,6 +380,7 @@ async function main() {
           attention: targetState,
           reason: '手动设置待办标记',
           apply: !flags['dry-run'],
+          isManual: true,
         });
         outJson(res);
         return;

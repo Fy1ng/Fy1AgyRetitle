@@ -2,6 +2,7 @@ import {
   applyAttentionToTitle,
   formatDisplayTitle,
   inferSpecFromTitle,
+  isActiveAttention,
   normalizeAttention,
   resolveIconSpec,
   splitTitlePrefixes,
@@ -102,7 +103,9 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
   const reason = String(rawCandidate.reason || '').trim().slice(0, 300);
   const mode = config.icons?.mode || 'svg_overlay';
   const attentionEnabled = config.attention?.enabled !== false;
-  const nextAttention = attentionEnabled ? normalizeAttention(rawCandidate.attention) : 'none';
+  const nextAttention = attentionEnabled
+    ? normalizeAttention(rawCandidate.attention, { defaultDone: true })
+    : 'none';
 
   if (action === 'keep') {
     const existingSplit = splitTitlePrefixes(currentTitle);
@@ -122,7 +125,7 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
 
     const candidateCat = projectRule?.category || (registry.categories[rawCandidate.category] ? rawCandidate.category : 'chat');
     const candidateIcon = projectRule?.icon || (typeof rawCandidate.icon === 'string' ? rawCandidate.icon.trim() : '');
-    const attentionChanged = attentionEnabled && nextAttention !== existingSplit.attention;
+    const attentionChanged = nextAttention !== existingSplit.attention;
 
     // When reclassifying (or upgrading a legacy 🧩 prefix), promote keep -> rename if the
     // new category's emoji differs from the existing title's emoji OR attention changed.
@@ -178,9 +181,13 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
       customSvgMap: config.icons?.customSvgMap,
     });
 
-    // If only the attention marker changed (set, switched, or cleared), promote keep -> rename
-    // while keeping the existing title wording and category emoji completely untouched.
-    if (attentionChanged && currentTitle.trim()) {
+    // Promote keep -> rename when attention prefix changed, avoiding stamping ✅ onto unformatted trivial stubs.
+    const shouldSyncAttention = attentionChanged && currentTitle.trim() && (
+      isActiveAttention(nextAttention) ||
+      existingSplit.attention !== 'none' ||
+      Boolean(validExistingBody)
+    );
+    if (shouldSyncAttention) {
       const nextTitle = applyAttentionToTitle(currentTitle, nextAttention);
       if (nextTitle && nextTitle !== currentTitle && [...nextTitle].length <= 52) {
         return {

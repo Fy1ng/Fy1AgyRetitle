@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { clearAllAttention, runBatchAttentionScan } from '../plugin/lib/attention.mjs';
+import { backfillDonePrefix, clearAllAttention, runBatchAttentionScan, setConversationAttention } from '../plugin/lib/attention.mjs';
 import { runBatchRetitle, scanHistoricalCandidates } from '../plugin/lib/batch.mjs';
 import { loadConfig } from '../plugin/lib/config.mjs';
 import { processConversation, undoRename } from '../plugin/lib/engine.mjs';
@@ -86,8 +86,8 @@ test('engine handles rename, confirmation skip, manual title lock, conflict retr
       },
       {
         id: cid2,
-        dbTitle: '🐳 容器服务｜内存泄漏排查',
-        pbtxt: 'title:"🐳 容器服务｜内存泄漏排查"\n',
+        dbTitle: '✅ 🐳 容器服务｜内存泄漏排查',
+        pbtxt: 'title:"✅ 🐳 容器服务｜内存泄漏排查"\n',
         turns: [
           { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>已有重名会话</USER_REQUEST>' },
         ],
@@ -126,7 +126,7 @@ test('engine handles rename, confirmation skip, manual title lock, conflict retr
     const r1 = await processConversation({ backend, generator, conversationId: cid1, dataDir, config: cfg, registry: reg, apply: true });
     assert.equal(r1.status, 'renamed');
     assert.equal(r1.write_backend, 'cdp_hot_refresh');
-    assert.equal(r1.title, '🐳 Docker 内存｜容器泄漏排查');
+    assert.equal(r1.title, '✅ 🐳 Docker 内存｜容器泄漏排查');
     assert.equal(r1.icon_id, 'tech:docker');
     assert.equal(modelCalls, 2);
     assert.equal(cdpApplied.length, 1);
@@ -221,7 +221,7 @@ test('batch scanner protects manual & archived chats, creates snapshot, and supp
     assert.equal(applied.mode, 'apply');
     assert.ok(applied.backup_dir && fs.existsSync(applied.backup_dir));
     assert.equal(applied.counts.renamed, 1);
-    assert.equal(backend.readPbtxt(cidAuto).title, '🔒 JWT 令牌｜刷新失效修复');
+    assert.equal(backend.readPbtxt(cidAuto).title, '✅ 🔒 JWT 令牌｜刷新失效修复');
     assert.equal(readIconMap(dataDir)[cidAuto].category, 'security');
 
     // Reclassify mode (--all) updates icon-map even for already-formatted conversations,
@@ -249,7 +249,7 @@ test('batch scanner protects manual & archived chats, creates snapshot, and supp
       delayMs: 0,
     });
     assert.ok(allPass.scan.eligible >= 2);
-    assert.equal(backend.readPbtxt(cidAlready).title, '🎨 侧边栏｜图标渲染');
+    assert.equal(backend.readPbtxt(cidAlready).title, '✅ 🎨 侧边栏｜图标渲染');
     assert.equal(readIconMap(dataDir)[cidAlready].iconId, 'tech:react');
     assert.equal(readIconMap(dataDir)[cidAlready].emoji, '🎨');
 
@@ -323,15 +323,15 @@ test('attention prefix marks awaiting_confirmation/incomplete, bypasses confirma
     assert.equal(r1.title, '❓ 🐛 支付网关｜超时排查');
     assert.equal(readIconMap(dataDir)[cid1].attention, 'awaiting_confirmation');
 
-    // 2. User replies ONLY "确认" -> must NOT be skipped by confirmationSkipCount, and clears ❓ once done!
+    // 2. User replies ONLY "确认" -> must NOT be skipped by confirmationSkipCount, and marks ✅ once done!
     const tpath = backend.transcriptPath(cid1);
     fs.appendFileSync(tpath, JSON.stringify({ step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>确认</USER_REQUEST>' }) + '\n');
     fs.appendFileSync(tpath, JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已完成全部修复并验证通过。' }) + '\n');
     const r2 = await processConversation({ backend, generator: gen, conversationId: cid1, dataDir, config: cfg, registry: reg, apply: true });
     assert.equal(calls, 2);
     assert.equal(r2.status, 'renamed');
-    assert.equal(r2.title, '🐛 支付网关｜超时排查');
-    assert.equal(readIconMap(dataDir)[cid1].attention, 'none');
+    assert.equal(r2.title, '✅ 🐛 支付网关｜超时排查');
+    assert.equal(readIconMap(dataDir)[cid1].attention, 'done');
 
     // 3. Batch attention scan marks cid2 as incomplete (⏳) while leaving cid1 unchanged
     const scanRes = await runBatchAttentionScan({
@@ -339,7 +339,7 @@ test('attention prefix marks awaiting_confirmation/incomplete, bypasses confirma
       assessor: async payload => ({
         assessment: payload.last_assistant_reply.includes('尚未执行')
           ? { attention: 'incomplete', reason: '剩余 2 步未执行' }
-          : { attention: 'none', reason: '已完成' },
+          : { attention: 'done', reason: '已完成' },
         usage: { total_tokens: 40 },
       }),
       dataDir,
@@ -352,14 +352,59 @@ test('attention prefix marks awaiting_confirmation/incomplete, bypasses confirma
     assert.equal(scanRes.counts.unchanged, 1);
     assert.equal(backend.readPbtxt(cid2).title, '⏳ ✨ 导出模块｜CSV 生成');
 
-    // 4. clearAllAttention clears ⏳ and undo restores it cleanly
-    const cleared = await clearAllAttention({ backend, dataDir, config: cfg, registry: reg, apply: true });
-    assert.equal(cleared.cleared, 1);
+    // 4. Manual mark-done sets ✅, prevents same-turn resurrection on re-scan, and does NOT lock as manual_title!
+    const manualDone = await setConversationAttention({
+      backend,
+      dataDir,
+      config: cfg,
+      registry: reg,
+      conversationId: cid2,
+      attention: 'done',
+      reason: '侧边栏手动切换状态',
+      apply: true,
+      isManual: true,
+    });
+    assert.equal(manualDone.status, 'done');
+    assert.equal(backend.readPbtxt(cid2).title, '✅ ✨ 导出模块｜CSV 生成');
+
+    // Re-running batch attention scan on the same assistant step must respect manual override on cid2
+    const rescan = await runBatchAttentionScan({
+      backend,
+      assessor: async payload => ({
+        assessment: payload.current_title.includes('导出模块')
+          ? { attention: 'incomplete', reason: 'would resurrect cid2' }
+          : { attention: 'done', reason: 'cid1 already done' },
+        usage: {},
+      }),
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      delayMs: 0,
+    });
+    assert.equal(rescan.counts.incomplete, 0);
+    assert.equal(backend.readPbtxt(cid2).title, '✅ ✨ 导出模块｜CSV 生成');
+
+    // Manual edit of ONLY prefix in pbtxt (e.g. ✅ -> ❓) does NOT trigger manual_title lock on next turn
+    fs.writeFileSync(path.join(appDir, 'annotations', `${cid1}.pbtxt`), 'title:"❓ 🐛 支付网关｜超时排查"\n', 'utf8');
+    fs.appendFileSync(tpath, JSON.stringify({ step_index: 4, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>继续核查一下</USER_REQUEST>' }) + '\n');
+    fs.appendFileSync(tpath, JSON.stringify({ step_index: 5, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已完成全部修复并验证通过。' }) + '\n');
+    const afterPrefixEdit = await processConversation({ backend, generator: gen, conversationId: cid1, dataDir, config: cfg, registry: reg, apply: true });
+    assert.equal(afterPrefixEdit.status, 'renamed');
+    assert.equal(afterPrefixEdit.title, '✅ 🐛 支付网关｜超时排查');
+
+    // 5. clearAllAttention with strip=true removes all prefixes; backfillDonePrefix restores ✅ with zero LLM calls; undo restores prior state
+    const stripped = await clearAllAttention({ backend, dataDir, config: cfg, registry: reg, apply: true, strip: true });
+    assert.equal(stripped.cleared, 2);
     assert.equal(backend.readPbtxt(cid2).title, '✨ 导出模块｜CSV 生成');
 
-    const undone = await undoRename({ backend, dataDir, config: cfg, batchId: cleared.batch_id });
-    assert.equal(undone.restored, 1);
-    assert.equal(backend.readPbtxt(cid2).title, '⏳ ✨ 导出模块｜CSV 生成');
+    const backfilled = await backfillDonePrefix({ backend, dataDir, config: cfg, registry: reg, apply: true });
+    assert.equal(backfilled.marked_done, 2);
+    assert.equal(backend.readPbtxt(cid2).title, '✅ ✨ 导出模块｜CSV 生成');
+
+    const undone = await undoRename({ backend, dataDir, config: cfg, batchId: backfilled.batch_id });
+    assert.equal(undone.restored, 2);
+    assert.equal(backend.readPbtxt(cid2).title, '✨ 导出模块｜CSV 生成');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

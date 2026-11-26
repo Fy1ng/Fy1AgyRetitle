@@ -63,9 +63,16 @@ test('splitLeadingEmoji handles standard, VS16, and plain titles across modes', 
 
   assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_overlay' }), '🎨 登录页｜布局优化');
   assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_only' }), '登录页｜布局优化');
+  assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_overlay', attention: 'done' }), '✅ 🎨 登录页｜布局优化');
   assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_overlay', attention: 'awaiting_confirmation' }), '❓ 🎨 登录页｜布局优化');
   assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_only', attention: 'incomplete' }), '⏳ 登录页｜布局优化');
 
+  assert.deepEqual(splitAttentionPrefix('✅ 🐛 登录｜修复'), {
+    attention: 'done',
+    attentionEmoji: '✅',
+    attentionRaw: '✅ ',
+    rest: '🐛 登录｜修复',
+  });
   assert.deepEqual(splitAttentionPrefix('❓ 🐛 登录｜修复'), {
     attention: 'awaiting_confirmation',
     attentionEmoji: '❓',
@@ -79,10 +86,13 @@ test('splitLeadingEmoji handles standard, VS16, and plain titles across modes', 
     body: '新功能｜实现',
   });
   assert.equal(applyAttentionToTitle('❓ 🐛 登录｜修复', 'incomplete'), '⏳ 🐛 登录｜修复');
-  assert.equal(applyAttentionToTitle('⏳ 🐛 登录｜修复', 'none'), '🐛 登录｜修复');
+  assert.equal(applyAttentionToTitle('⏳ 🐛 登录｜修复', 'done'), '✅ 🐛 登录｜修复');
+  assert.equal(applyAttentionToTitle('✅ 🐛 登录｜修复', 'none'), '🐛 登录｜修复');
 
   const reg = loadIconRegistry(PLUGIN_ROOT);
+  assert.equal(inferSpecFromTitle(reg, '✅ 🐛 登录｜修复').category, 'bugfix');
   assert.equal(inferSpecFromTitle(reg, '❓ 🐛 登录｜修复').category, 'bugfix');
+  assert.equal(isFormattedTitle('✅ 🐛 登录｜修复', reg, 'svg_overlay'), true);
   assert.equal(isFormattedTitle('❓ 🐛 登录｜修复', reg, 'svg_overlay'), true);
   assert.equal(isFormattedTitle('⏳ 登录｜修复', reg, 'svg_only'), true);
 });
@@ -96,8 +106,9 @@ test('validator allows scoped npm packages while blocking emails, URLs, secrets,
       { action: 'rename', category: 'package', icon: 'tech:typescript', title: '@types/node｜升级类型定义', reason: 'scoped pkg' },
       { currentTitle: '', registry: reg, config: cfg },
     );
-    assert.equal(okPkg.title, '📦 @types/node｜升级类型定义');
+    assert.equal(okPkg.title, '✅ 📦 @types/node｜升级类型定义');
     assert.equal(okPkg.iconId, 'tech:typescript');
+    assert.equal(okPkg.attention, 'done');
 
     for (const bad of [
       '缺少分隔符',
@@ -135,37 +146,38 @@ test('validator allows scoped npm packages while blocking emails, URLs, secrets,
     // Reclassify keep promotes emoji mismatch -> rename; normal keep stays aligned with existing emoji
     const promoted = validateCandidate(
       { action: 'keep', category: 'network', icon: '', title: 'YouTube/Twitch｜直连方案', reason: 'upgrade cat' },
-      { currentTitle: '🔎 YouTube/Twitch｜直连方案', registry: reg, config: cfg, reclassify: true },
+      { currentTitle: '✅ 🔎 YouTube/Twitch｜直连方案', registry: reg, config: cfg, reclassify: true },
     );
     assert.equal(promoted.action, 'rename');
-    assert.equal(promoted.title, '🌐 YouTube/Twitch｜直连方案');
+    assert.equal(promoted.title, '✅ 🌐 YouTube/Twitch｜直连方案');
     assert.equal(promoted.iconId, 'cat:network');
 
     const alignedKeep = validateCandidate(
-      { action: 'keep', category: 'network', icon: '', title: 'YouTube/Twitch｜直连方案', reason: 'keep stable' },
-      { currentTitle: '🔎 YouTube/Twitch｜直连方案', registry: reg, config: cfg, reclassify: false },
+      { action: 'keep', category: 'network', icon: '', attention: 'done', title: 'YouTube/Twitch｜直连方案', reason: 'keep stable' },
+      { currentTitle: '✅ 🔎 YouTube/Twitch｜直连方案', registry: reg, config: cfg, reclassify: false },
     );
     assert.equal(alignedKeep.action, 'keep');
     assert.equal(alignedKeep.category, 'research');
     assert.equal(alignedKeep.iconId, 'cat:research');
     assert.equal(alignedKeep.emoji, '🔎');
+    assert.equal(alignedKeep.attention, 'done');
 
-    // Attention prefix transition on action: 'keep' promotes to rename (set & clear) while preserving wording
+    // Attention prefix transition on action: 'keep' promotes to rename (set & mark done) while preserving wording
     const setAttn = validateCandidate(
       { action: 'keep', category: 'bugfix', icon: '', attention: 'awaiting_confirmation', title: '登录｜修复', reason: '等待确认' },
-      { currentTitle: '🐛 登录｜修复', registry: reg, config: cfg },
+      { currentTitle: '✅ 🐛 登录｜修复', registry: reg, config: cfg },
     );
     assert.equal(setAttn.action, 'rename');
     assert.equal(setAttn.title, '❓ 🐛 登录｜修复');
     assert.equal(setAttn.attention, 'awaiting_confirmation');
 
-    const clearAttn = validateCandidate(
-      { action: 'keep', category: 'bugfix', icon: '', attention: 'none', title: '登录｜修复', reason: '已完结' },
+    const markDone = validateCandidate(
+      { action: 'keep', category: 'bugfix', icon: '', attention: 'done', title: '登录｜修复', reason: '已完结' },
       { currentTitle: '❓ 🐛 登录｜修复', registry: reg, config: cfg },
     );
-    assert.equal(clearAttn.action, 'rename');
-    assert.equal(clearAttn.title, '🐛 登录｜修复');
-    assert.equal(clearAttn.attention, 'none');
+    assert.equal(markDone.action, 'rename');
+    assert.equal(markDone.title, '✅ 🐛 登录｜修复');
+    assert.equal(markDone.attention, 'done');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

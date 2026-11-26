@@ -42,9 +42,16 @@ export function connectCdpSocket(wsUrl, timeoutMs = 4000) {
       reject(new Error('CDP socket error'));
     });
     socket.addEventListener('close', failAll);
+    const eventListeners = new Set();
     socket.addEventListener('message', ev => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.method && !msg.id) {
+        for (const fn of eventListeners) {
+          try { fn(msg); } catch {}
+        }
+        return;
+      }
       const item = pending.get(msg.id);
       if (!item) return;
       clearTimeout(item.timer);
@@ -56,6 +63,10 @@ export function connectCdpSocket(wsUrl, timeoutMs = 4000) {
       clearTimeout(openTimer);
       resolve({
         socket,
+        onEvent(fn) {
+          eventListeners.add(fn);
+          return () => eventListeners.delete(fn);
+        },
         send(method, params = {}, callTimeout = 5000) {
           if (socket.readyState !== WebSocket.OPEN) {
             return Promise.reject(new Error('CDP socket not open'));
@@ -89,6 +100,7 @@ export function createCdpBridge({
   portFile = devToolsPortFile(),
   getOverlayPayload = null,
   onStatus = null,
+  onUserAction = null,
   disposeOnStop = true,
 } = {}) {
   const bridgeSource = fs.readFileSync(BRIDGE_PATH, 'utf8');
@@ -117,6 +129,19 @@ export function createCdpBridge({
     });
     await client.send('Runtime.enable');
     await client.send('Page.enable');
+    if (onUserAction) {
+      try {
+        await client.send('Runtime.addBinding', { name: '__fy1RetitleReportAction' });
+        client.onEvent(msg => {
+          if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__fy1RetitleReportAction') {
+            try {
+              const payload = JSON.parse(msg.params.payload || '{}');
+              onUserAction(payload);
+            } catch {}
+          }
+        });
+      } catch {}
+    }
     const added = await client.send('Page.addScriptToEvaluateOnNewDocument', { source: bridgeSource });
     client.scriptId = added?.identifier || null;
     await client.send('Runtime.evaluate', { expression: bridgeSource });
@@ -128,6 +153,18 @@ export function createCdpBridge({
   async function pushOverlayToClient(client, payload) {
     const expr = `(() => { if (!globalThis.__fy1AgyRetitleBridge) { ${bridgeSource} } return globalThis.__fy1AgyRetitleBridge?.syncOverlay?.(${JSON.stringify(payload)}); })()`;
     await client.send('Runtime.evaluate', { expression: expr, returnByValue: true });
+    if (onUserAction) {
+      try {
+        const res = await client.send('Runtime.evaluate', {
+          expression: 'globalThis.__fy1AgyRetitleBridge?.drainPendingActions?.() || []',
+          returnByValue: true,
+        });
+        const queued = Array.isArray(res?.result?.value) ? res.result.value : [];
+        for (const ev of queued) {
+          try { onUserAction(ev); } catch {}
+        }
+      } catch {}
+    }
   }
 
   async function pollOnce() {

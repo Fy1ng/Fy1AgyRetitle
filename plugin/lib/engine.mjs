@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProjectRule, isIgnoredWorkspace, loadConfig, POLICY_VERSION } from './config.mjs';
-import { splitAttentionPrefix } from './icons.mjs';
+import { isActiveAttention, splitAttentionPrefix } from './icons.mjs';
 import { readIconMap, readRecentAudit, recordAudit, recordHistory, readHistory, updateIconMapSafe } from './ledger.mjs';
 import { atomicWriteJson, readJsonFile, sleep, withFileLock, withWorkerSlot } from './lock.mjs';
 import { buildSnapshot } from './transcript.mjs';
@@ -34,9 +34,9 @@ export function threadStatePath(dataDir, conversationId) {
 function confirmationSkipCount(conversation, state, config, registry, appDir) {
   if (state.policy_version !== POLICY_VERSION || !state.last_fingerprint) return 0;
   const current = String(conversation.name || '').trim();
-  // Never skip confirmation turns when the conversation currently has an active attention marker,
-  // because the user's confirmation ("好/确认") is exactly what resolves and clears the marker!
-  if ((state.last_attention && state.last_attention !== 'none') || splitAttentionPrefix(current).attention !== 'none') {
+  // Never skip confirmation turns when the conversation currently has an active attention marker (❓/⏳),
+  // because the user's confirmation ("好/确认") is exactly what resolves and marks it done!
+  if (isActiveAttention(state.last_attention) || isActiveAttention(splitAttentionPrefix(current).attention)) {
     return 0;
   }
   if (!isFormattedTitle(current, registry, config.icons?.mode)) return 0;
@@ -155,13 +155,47 @@ export async function processConversation({
     }
 
     if (!force && established && 'last_seen_title' in state && state.last_seen_title !== before.title) {
-      if (apply) {
-        state.locked = true;
-        state.lock_reason = '检测到外部改名';
+      const prevBody = splitAttentionPrefix(state.last_seen_title).rest.trim();
+      const currSplit = splitAttentionPrefix(before.title);
+      if (prevBody && prevBody === currSplit.rest.trim()) {
+        // User toggled ONLY the attention prefix (✅ / ❓ / ⏳) via sidebar pill or manual rename:
+        // sync baseline instead of falsely locking as manual_title.
+        // Only pin manual_attention_override if no newer assistant reply has arrived yet.
         state.last_seen_title = before.title;
-        atomicWriteJson(stateFile, state);
+        if (state.last_generated_title && splitAttentionPrefix(state.last_generated_title).rest.trim() === prevBody) {
+          state.last_generated_title = before.title;
+        }
+        state.last_attention = currSplit.attention;
+        if (before.lastAssistantStepIndex === state.last_assistant_step_index) {
+          state.manual_attention_override = {
+            state: currSplit.attention,
+            assistant_step_index: before.lastAssistantStepIndex,
+            fingerprint: before.fingerprint,
+            at: Date.now(),
+          };
+        } else {
+          delete state.manual_attention_override;
+        }
+        if (apply) atomicWriteJson(stateFile, state);
+      } else {
+        if (apply) {
+          state.locked = true;
+          state.lock_reason = '检测到外部改名';
+          state.last_seen_title = before.title;
+          atomicWriteJson(stateFile, state);
+        }
+        return { status: 'manual_title', conversation_id: cid, title: before.title };
       }
-      return { status: 'manual_title', conversation_id: cid, title: before.title };
+    }
+
+    // Expire manual attention override once a newer assistant reply arrives
+    const hasSameStepManualOverride = Boolean(
+      !force &&
+      state.manual_attention_override &&
+      state.manual_attention_override.assistant_step_index === before.lastAssistantStepIndex
+    );
+    if (state.manual_attention_override && !hasSameStepManualOverride) {
+      delete state.manual_attention_override;
     }
 
     if (!force && !reclassify && state.last_fingerprint === before.fingerprint && isFormattedTitle(before.title, registry, config.icons?.mode)) {
@@ -210,7 +244,7 @@ export async function processConversation({
           action: 'keep',
           category: state.last_category || 'chat',
           icon: state.last_icon_id || '',
-          attention: 'none',
+          attention: config.attention?.enabled !== false ? 'done' : 'none',
           title: before.title,
           reason: '新增内容仅为确认，保留稳定标题',
         };
@@ -229,6 +263,10 @@ export async function processConversation({
     } catch (err) {
       if (err instanceof ModelSkippedError) return { status: err.status, conversation_id: cid };
       throw err;
+    }
+
+    if (hasSameStepManualOverride && rawCandidate && typeof rawCandidate === 'object') {
+      rawCandidate = { ...rawCandidate, attention: state.manual_attention_override.state };
     }
 
     let validated = validateCandidate(rawCandidate, {

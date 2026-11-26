@@ -5,6 +5,7 @@ import { assertValidConversationId, threadStatePath } from './engine.mjs';
 import {
   applyAttentionToTitle,
   inferSpecFromTitle,
+  isActiveAttention,
   normalizeAttention,
   resolveIconSpec,
   splitAttentionPrefix,
@@ -12,6 +13,7 @@ import {
 import { readIconMap, recordAudit, recordHistory, updateIconMapSafe } from './ledger.mjs';
 import { atomicWriteJson, readJsonFile, sleep, withFileLock, withWorkerSlot } from './lock.mjs';
 import { buildSnapshot } from './transcript.mjs';
+import { isFormattedTitle } from './validator.mjs';
 
 function hasNotableSignals(sig) {
   return Boolean(
@@ -30,16 +32,19 @@ export async function setConversationAttention({
   config,
   registry,
   conversationId,
-  attention = 'none',
+  attention = 'done',
   reason = '更新待办状态标记',
   batchId = null,
   apply = true,
+  isManual = false,
+  alreadyAppliedTitle = null,
+  writeBackendOverride = null,
   expectedTitle = null,
   expectedFingerprint = null,
   onIconUpdated = null,
 }) {
   const cid = assertValidConversationId(conversationId);
-  const nextAtt = normalizeAttention(attention);
+  const nextAtt = normalizeAttention(attention, { defaultDone: false });
   const lockPath = path.join(dataDir, 'locks', `${cid}.lock`);
 
   const locked = await withFileLock(lockPath, async () => {
@@ -47,7 +52,7 @@ export async function setConversationAttention({
     if (conv.archived) return { status: 'archived', conversation_id: cid };
 
     const snap = buildSnapshot(conv, config, { appDir: backend.appDir });
-    const currentTitle = String(conv.name || '').trim();
+    const currentTitle = String(alreadyAppliedTitle?.previousTitle || conv.name || '').trim();
     if (!currentTitle) {
       return { status: 'skipped_empty_title', conversation_id: cid };
     }
@@ -60,14 +65,22 @@ export async function setConversationAttention({
     }
 
     const prevAtt = splitAttentionPrefix(currentTitle).attention;
-    const nextTitle = applyAttentionToTitle(currentTitle, nextAtt);
+    const nextTitle = alreadyAppliedTitle?.newTitle || applyAttentionToTitle(currentTitle, nextAtt);
 
-    if (nextTitle === currentTitle) {
+    if (nextTitle === currentTitle && !alreadyAppliedTitle) {
       if (apply) {
         const stateFile = threadStatePath(dataDir, cid);
         const state = readJsonFile(stateFile, {});
         state.last_attention = nextAtt;
         state.last_assistant_step_index = snap.lastAssistantStepIndex;
+        if (isManual) {
+          state.manual_attention_override = {
+            state: nextAtt,
+            assistant_step_index: snap.lastAssistantStepIndex,
+            fingerprint: snap.fingerprint,
+            at: Date.now(),
+          };
+        }
         atomicWriteJson(stateFile, state);
       }
       return {
@@ -98,17 +111,29 @@ export async function setConversationAttention({
     state.pending_title = nextTitle;
     atomicWriteJson(stateFile, state);
 
-    const writeBackend = await backend.rename(cid, nextTitle, {
-      allowDiskFallback: config.allowDiskFallback !== false,
-    });
+    const writeBackend = alreadyAppliedTitle
+      ? (writeBackendOverride || 'sidebar_click')
+      : await backend.rename(cid, nextTitle, {
+          allowDiskFallback: config.allowDiskFallback !== false,
+        });
 
     state.last_seen_title = nextTitle;
-    if (state.last_generated_title === currentTitle) {
+    if (state.last_generated_title && splitAttentionPrefix(state.last_generated_title).rest.trim() === splitAttentionPrefix(currentTitle).rest.trim()) {
       state.last_generated_title = nextTitle;
     }
     state.last_attention = nextAtt;
     state.last_assistant_step_index = snap.lastAssistantStepIndex;
     state.updated_at = Math.floor(Date.now() / 1000);
+    if (isManual) {
+      state.manual_attention_override = {
+        state: nextAtt,
+        assistant_step_index: snap.lastAssistantStepIndex,
+        fingerprint: snap.fingerprint,
+        at: Date.now(),
+      };
+    } else if (state.manual_attention_override && state.manual_attention_override.assistant_step_index !== snap.lastAssistantStepIndex) {
+      delete state.manual_attention_override;
+    }
     delete state.pending_title;
     atomicWriteJson(stateFile, state);
 
@@ -142,7 +167,7 @@ export async function setConversationAttention({
     });
 
     const out = {
-      status: nextAtt === 'none' ? 'cleared' : 'marked',
+      status: isActiveAttention(nextAtt) ? 'marked' : (nextAtt === 'done' ? 'done' : 'cleared'),
       conversation_id: cid,
       previous_title: currentTitle,
       title: nextTitle,
@@ -219,59 +244,76 @@ export async function runBatchAttentionScan({
           counts.skipped++;
         } else {
           const snap = buildSnapshot(conv, config, { appDir: backend.appDir });
-          const lastTurn = conv.turns?.[conv.turns.length - 1];
-          const lastUserReq = String(lastTurn?.raw_user_text || snap.context.original_goal || '').slice(0, 400);
-          if (!snap.lastAssistantReply && !hasNotableSignals(snap.tailSignals)) {
-            res = { status: 'skipped_no_reply', conversation_id: cand.id, title: snap.title };
-            counts.skipped++;
-          } else {
-            const payload = {
-              current_title: snap.title,
-              last_user_request: lastUserReq,
-              last_assistant_reply: snap.lastAssistantReply,
-              ...(hasNotableSignals(snap.tailSignals) ? { last_turn_signals: snap.tailSignals } : {}),
+          const threadState = readJsonFile(threadStatePath(dataDir, cand.id), {});
+          if (
+            threadState.manual_attention_override &&
+            threadState.manual_attention_override.assistant_step_index === snap.lastAssistantStepIndex
+          ) {
+            res = {
+              status: 'unchanged',
+              conversation_id: cand.id,
+              title: snap.title,
+              attention: threadState.manual_attention_override.state,
+              reason: '保留本轮手动设置的状态',
             };
-            const slot = await withWorkerSlot(
-              poolDir,
-              Math.max(config.maxParallelWorkers || 2, workerCount),
-              (config.timeoutSeconds || 45) * 1000,
-              async () => assessor(payload, { conversationId: cand.id }),
-            );
-            if (!slot.acquired) throw new Error('Worker concurrency pool full');
-
-            const assessment = slot.value?.assessment || {};
-            const nextAtt = normalizeAttention(assessment.attention);
-            const reason = String(assessment.reason || '').trim().slice(0, 200);
-
-            res = await setConversationAttention({
-              backend,
-              dataDir,
-              config,
-              registry,
-              conversationId: cand.id,
-              attention: nextAtt,
-              reason,
-              batchId,
-              apply,
-              expectedTitle: snap.title,
-              expectedFingerprint: snap.fingerprint,
-              onIconUpdated,
-            });
-            res.usage = slot.value?.usage || {};
-
-            if (res.status === 'marked') {
-              if (res.attention === 'awaiting_confirmation') counts.awaiting_confirmation++;
-              else if (res.attention === 'incomplete') counts.incomplete++;
-            } else if (res.status === 'cleared') {
-              counts.cleared++;
-            } else if (res.status === 'preview') {
-              counts.preview++;
-              if (res.attention === 'awaiting_confirmation') counts.awaiting_confirmation++;
-              else if (res.attention === 'incomplete') counts.incomplete++;
-            } else if (res.status === 'unchanged') {
-              counts.unchanged++;
-            } else {
+            counts.unchanged++;
+          } else {
+            const lastTurn = conv.turns?.[conv.turns.length - 1];
+            const lastUserReq = String(lastTurn?.raw_user_text || snap.context.original_goal || '').slice(0, 400);
+            if (!snap.lastAssistantReply && !hasNotableSignals(snap.tailSignals)) {
+              res = { status: 'skipped_no_reply', conversation_id: cand.id, title: snap.title };
               counts.skipped++;
+            } else {
+              const payload = {
+                current_title: snap.title,
+                last_user_request: lastUserReq,
+                last_assistant_reply: snap.lastAssistantReply,
+                ...(hasNotableSignals(snap.tailSignals) ? { last_turn_signals: snap.tailSignals } : {}),
+              };
+              const slot = await withWorkerSlot(
+                poolDir,
+                Math.max(config.maxParallelWorkers || 2, workerCount),
+                (config.timeoutSeconds || 45) * 1000,
+                async () => assessor(payload, { conversationId: cand.id }),
+              );
+              if (!slot.acquired) throw new Error('Worker concurrency pool full');
+
+              const assessment = slot.value?.assessment || {};
+              const nextAtt = normalizeAttention(assessment.attention, {
+                defaultDone: config.attention?.enabled !== false,
+              });
+              const reason = String(assessment.reason || '').trim().slice(0, 200);
+
+              res = await setConversationAttention({
+                backend,
+                dataDir,
+                config,
+                registry,
+                conversationId: cand.id,
+                attention: nextAtt,
+                reason,
+                batchId,
+                apply,
+                expectedTitle: snap.title,
+                expectedFingerprint: snap.fingerprint,
+                onIconUpdated,
+              });
+              res.usage = slot.value?.usage || {};
+
+              if (res.status === 'marked') {
+                if (res.attention === 'awaiting_confirmation') counts.awaiting_confirmation++;
+                else if (res.attention === 'incomplete') counts.incomplete++;
+              } else if (res.status === 'done' || res.status === 'cleared') {
+                counts.cleared++;
+              } else if (res.status === 'preview') {
+                counts.preview++;
+                if (res.attention === 'awaiting_confirmation') counts.awaiting_confirmation++;
+                else if (res.attention === 'incomplete') counts.incomplete++;
+              } else if (res.status === 'unchanged') {
+                counts.unchanged++;
+              } else {
+                counts.skipped++;
+              }
             }
           }
         }
@@ -319,11 +361,16 @@ export async function clearAllAttention({
   config,
   registry,
   apply = true,
+  strip = false,
   limit = 500,
   onIconUpdated = null,
 }) {
   const rows = backend.listTopLevelConversations({ limit });
-  const targets = rows.filter(r => splitAttentionPrefix(r.title).attention !== 'none');
+  const targets = rows.filter(r => {
+    const att = splitAttentionPrefix(r.title).attention;
+    return strip ? att !== 'none' : isActiveAttention(att);
+  });
+  const targetState = strip ? 'none' : (config.attention?.enabled !== false ? 'done' : 'none');
   const batchId = `attn-clear-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(2).toString('hex')}`;
   let backupDir = null;
   if (apply && targets.length > 0) {
@@ -337,18 +384,78 @@ export async function clearAllAttention({
       config,
       registry,
       conversationId: row.id,
-      attention: 'none',
-      reason: '批量清除待办标记',
+      attention: targetState,
+      reason: strip ? '批量移除所有状态前缀' : '批量标记为已完成',
       batchId,
       apply,
+      isManual: true,
       onIconUpdated,
     }));
   }
   return {
     batch_id: batchId,
     mode: apply ? 'apply' : 'dry_run',
+    target_state: targetState,
     backup_dir: backupDir,
-    cleared: items.filter(i => i.status === 'cleared').length,
+    cleared: items.filter(i => i.status === 'done' || i.status === 'cleared').length,
+    preview: items.filter(i => i.status === 'preview').length,
+    items,
+  };
+}
+
+/**
+ * Zero-LLM fast pass: prepend ✅ to already-completed formatted/tracked conversations that have no status prefix yet.
+ */
+export async function backfillDonePrefix({
+  backend,
+  dataDir,
+  config,
+  registry,
+  apply = true,
+  limit = 500,
+  includeUnformatted = false,
+  onIconUpdated = null,
+}) {
+  const rows = backend.listTopLevelConversations({ limit });
+  const iconMap = readIconMap(dataDir);
+  const mode = config.icons?.mode || 'svg_overlay';
+  const targets = rows.filter(r => {
+    if (r.archived || !r.title) return false;
+    const att = splitAttentionPrefix(r.title).attention;
+    if (att !== 'none') return false; // Already has ✅, ❓, or ⏳
+    if (includeUnformatted) return true;
+    return Boolean(iconMap[r.id]) || isFormattedTitle(r.title, registry, mode);
+  });
+
+  const batchId = `attn-done-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(2).toString('hex')}`;
+  let backupDir = null;
+  if (apply && targets.length > 0) {
+    backupDir = backend.createBackupSnapshot(path.join(dataDir, 'backups'), batchId);
+  }
+
+  const items = [];
+  for (const row of targets) {
+    items.push(await setConversationAttention({
+      backend,
+      dataDir,
+      config,
+      registry,
+      conversationId: row.id,
+      attention: 'done',
+      reason: '为已完成会话补齐 ✅ 前缀',
+      batchId,
+      apply,
+      isManual: false,
+      onIconUpdated,
+    }));
+  }
+
+  return {
+    batch_id: batchId,
+    mode: apply ? 'apply' : 'dry_run',
+    backup_dir: backupDir,
+    eligible: targets.length,
+    marked_done: items.filter(i => i.status === 'done').length,
     preview: items.filter(i => i.status === 'preview').length,
     items,
   };

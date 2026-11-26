@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setConversationAttention } from '../../lib/attention.mjs';
 import { scanHistoricalCandidates } from '../../lib/batch.mjs';
 import { createCdpBridge } from '../../lib/cdp.mjs';
 import { loadConfig } from '../../lib/config.mjs';
@@ -13,7 +14,7 @@ import { layoutPaths, pluginRootDir } from '../../lib/paths.mjs';
 import { AntigravityStorage } from '../../lib/storage.mjs';
 
 const PLUGIN_ROOT = pluginRootDir(new URL('../../lib/paths.mjs', import.meta.url).href);
-const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.2.0';
+const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.3.0';
 
 function buildOverlayPayload(dataDir, registry) {
   const config = loadConfig(dataDir);
@@ -72,10 +73,53 @@ export async function startSidecar() {
   fs.mkdirSync(paths.queueDir, { recursive: true });
   fs.mkdirSync(paths.runtimeDir, { recursive: true });
 
+  const seenActions = new Set();
+  let backend = null;
+  let pushIcons = async () => {};
+
+  const handleUserAction = async ev => {
+    if (!ev || ev.type !== 'set_attention' || !ev.conversationId) return;
+    if (ev.actionId) {
+      if (seenActions.has(ev.actionId)) return;
+      seenActions.add(ev.actionId);
+      if (seenActions.size > 300) {
+        const first = seenActions.values().next().value;
+        seenActions.delete(first);
+      }
+    }
+    try {
+      const config = loadConfig(paths.dataDir);
+      await setConversationAttention({
+        backend,
+        dataDir: paths.dataDir,
+        config,
+        registry,
+        conversationId: ev.conversationId,
+        attention: ev.attention,
+        reason: '侧边栏手动切换状态',
+        apply: true,
+        isManual: true,
+        alreadyAppliedTitle: {
+          previousTitle: ev.previousTitle,
+          newTitle: ev.newTitle,
+        },
+        writeBackendOverride: 'sidebar_click',
+        onIconUpdated: pushIcons,
+      });
+    } catch (err) {
+      recordAudit(paths.dataDir, String(ev.conversationId || 'sidebar'), {
+        status: 'error',
+        via: 'sidebar_click',
+        message: String(err?.message || err).slice(0, 300),
+      });
+    }
+  };
+
   const cdp = createCdpBridge({
     getOverlayPayload: () => buildOverlayPayload(paths.dataDir, registry),
+    onUserAction: ev => { void handleUserAction(ev); },
   });
-  const backend = new AntigravityStorage({ dataRoot: paths.appDir, cdpBridge: cdp });
+  backend = new AntigravityStorage({ dataRoot: paths.appDir, cdpBridge: cdp });
 
   const activeJobs = new Set();
   let stopped = false;
@@ -97,7 +141,7 @@ export async function startSidecar() {
     } catch {}
   }
 
-  const pushIcons = async () => {
+  pushIcons = async () => {
     try {
       await cdp.pushOverlayState(buildOverlayPayload(paths.dataDir, registry));
     } catch {}
