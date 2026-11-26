@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { isIgnoredWorkspace, loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../plugin/lib/config.mjs';
 import { buildSvgMarkup, formatDisplayTitle, inferSpecFromTitle, loadIconRegistry, resolveIconSpec, splitLeadingEmoji } from '../plugin/lib/icons.mjs';
 import { callOpenAiCompatible, extractJsonObject } from '../plugin/lib/llm/openai.mjs';
+import { isTrivialContext } from '../plugin/lib/llm/router.mjs';
 import { buildCliPrompt } from '../plugin/lib/llm/agy-cli.mjs';
 import { withFileLock } from '../plugin/lib/lock.mjs';
 import { fileUriToPath } from '../plugin/lib/paths.mjs';
@@ -82,6 +83,40 @@ test('validator allows scoped npm packages while blocking emails, URLs, secrets,
 
     assert.equal(normalizeProjectPrefix('Kite LMS 邮箱验证｜修复过期', 'kite-lms'), '邮箱验证｜修复过期');
     assert.equal(normalizeProjectPrefix('Kite 与 Maple｜校验同步', 'kite'), 'Kite 与 Maple｜校验同步');
+    assert.equal(normalizeProjectPrefix('前端项目 登录弹窗｜修复错位', '前端-项目'), '登录弹窗｜修复错位');
+
+    // Pure Chinese user requests must NOT be filtered as trivial
+    assert.equal(isTrivialContext({
+      original_goal: '抖音通过浏览器导入登录态后显示暂不能发弹幕',
+      recent_turns: [{ id: '0', messages: [{ role: 'user', text: '抖音通过浏览器导入登录态后显示暂不能发弹幕' }] }],
+    }), false);
+    assert.equal(isTrivialContext({
+      original_goal: '你好！！！',
+      recent_turns: [{ id: '0', messages: [{ role: 'user', text: '好的。' }] }],
+    }), true);
+    assert.equal(isTrivialContext({
+      original_goal: '好的',
+      recent_turns: [{ id: '0', messages: [{ role: 'user', text: '好的' }] }],
+      artifact_hints: ['implementation_plan.md: Login Fix'],
+    }), false);
+
+    // Reclassify keep promotes emoji mismatch -> rename; normal keep stays aligned with existing emoji
+    const promoted = validateCandidate(
+      { action: 'keep', category: 'network', icon: '', title: 'YouTube/Twitch｜直连方案', reason: 'upgrade cat' },
+      { currentTitle: '🔎 YouTube/Twitch｜直连方案', registry: reg, config: cfg, reclassify: true },
+    );
+    assert.equal(promoted.action, 'rename');
+    assert.equal(promoted.title, '🌐 YouTube/Twitch｜直连方案');
+    assert.equal(promoted.iconId, 'cat:network');
+
+    const alignedKeep = validateCandidate(
+      { action: 'keep', category: 'network', icon: '', title: 'YouTube/Twitch｜直连方案', reason: 'keep stable' },
+      { currentTitle: '🔎 YouTube/Twitch｜直连方案', registry: reg, config: cfg, reclassify: false },
+    );
+    assert.equal(alignedKeep.action, 'keep');
+    assert.equal(alignedKeep.category, 'research');
+    assert.equal(alignedKeep.iconId, 'cat:research');
+    assert.equal(alignedKeep.emoji, '🔎');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

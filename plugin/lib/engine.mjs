@@ -229,6 +229,7 @@ export async function processConversation({
       config,
       projectHint: before.projectHint,
       projectRule,
+      reclassify,
     });
 
     const conflicts = validated.action === 'rename'
@@ -249,6 +250,7 @@ export async function processConversation({
           config,
           projectHint: before.projectHint,
           projectRule,
+          reclassify,
         });
         const retryUsage = retryRes.usage || {};
         for (const key of new Set([...Object.keys(usage), ...Object.keys(retryUsage)])) {
@@ -351,6 +353,8 @@ export async function processConversation({
     } else {
       result.status = 'kept';
       if (reclassify || !readIconMap(dataDir)[cid]) {
+        state.last_category = validated.category;
+        state.last_icon_id = validated.iconId;
         const iconMap = await updateIconMapSafe(dataDir, cid, {
           category: validated.category,
           iconId: validated.iconId,

@@ -10,12 +10,15 @@ const TRIVIAL_SET = new Set([
   '', '你好', '您好', 'hi', 'hello', '嗨', '谢谢', '好的', '好', 'ok', 'okay', '收到', '继续', '嗯', '行',
 ]);
 
-function isTrivialContext(context) {
+export function isTrivialContext(context) {
+  if (Array.isArray(context?.artifact_hints) && context.artifact_hints.length > 0) {
+    return false;
+  }
   const userTexts = [
-    context.original_goal || '',
-    ...(context.recent_turns || []).flatMap(t => (t.messages || []).filter(m => m.role === 'user').map(m => m.text || '')),
+    context?.original_goal || '',
+    ...(context?.recent_turns || []).flatMap(t => (t.messages || []).filter(m => m.role === 'user').map(m => m.text || '')),
   ];
-  return userTexts.every(text => TRIVIAL_SET.has(String(text).replace(/[\W_]+/gu, '').toLowerCase()));
+  return userTexts.every(text => TRIVIAL_SET.has(String(text).replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()));
 }
 
 function activeModelName(config) {

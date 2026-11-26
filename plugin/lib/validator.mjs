@@ -1,4 +1,4 @@
-import { formatDisplayTitle, resolveIconSpec, splitLeadingEmoji } from './icons.mjs';
+import { formatDisplayTitle, inferSpecFromTitle, resolveIconSpec, splitLeadingEmoji } from './icons.mjs';
 
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 const WIN_PATH_RE = /[A-Za-z]:[\\/]|\\\\/;
@@ -12,11 +12,11 @@ function escapeRegex(s) {
 }
 
 export function normalizeProjectPrefix(body, projectHint) {
-  const hint = String(projectHint || '').replace(/[\W_]+/g, '');
+  const hint = String(projectHint || '').replace(/[^\p{L}\p{N}]+/gu, '');
   if (!hint || !body) return body;
   const pattern = new RegExp(
     `^${[...hint].map(escapeRegex).join('[\\s._-]*')}\\s+(.+)$`,
-    'i',
+    'iu',
   );
   const m = body.match(pattern);
   if (!m) return body;
@@ -84,7 +84,7 @@ export function isFormattedTitle(title, registry, iconMode = 'svg_overlay') {
   }
 }
 
-export function validateCandidate(rawCandidate, { currentTitle = '', registry, config, projectHint = '', projectRule = null } = {}) {
+export function validateCandidate(rawCandidate, { currentTitle = '', registry, config, projectHint = '', projectRule = null, reclassify = false } = {}) {
   if (!rawCandidate || typeof rawCandidate !== 'object' || Array.isArray(rawCandidate)) {
     throw new Error('Model output must be a JSON object');
   }
@@ -93,13 +93,70 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
     throw new Error(`Invalid action: ${String(action)}`);
   }
   const reason = String(rawCandidate.reason || '').trim().slice(0, 300);
+  const mode = config.icons?.mode || 'svg_overlay';
 
   if (action === 'keep') {
     const existingSplit = splitLeadingEmoji(currentTitle);
-    const cat = registry.categories[rawCandidate.category] ? rawCandidate.category : 'chat';
+    const isLegacyPuzzle = existingSplit.emoji === '🧩';
+    const existingSpec = (!isLegacyPuzzle && existingSplit.emoji)
+      ? inferSpecFromTitle(registry, currentTitle, config.icons)
+      : null;
+
+    let validExistingBody = '';
+    if (existingSplit.body) {
+      try {
+        validExistingBody = validateTitleBody(existingSplit.body);
+      } catch {
+        validExistingBody = '';
+      }
+    }
+
+    const candidateCat = projectRule?.category || (registry.categories[rawCandidate.category] ? rawCandidate.category : 'chat');
+    const candidateIcon = projectRule?.icon || (typeof rawCandidate.icon === 'string' ? rawCandidate.icon.trim() : '');
+
+    // When reclassifying (or upgrading a legacy 🧩 prefix), promote keep -> rename if the
+    // new category's emoji differs from the existing title's emoji so both layers stay aligned.
+    if ((reclassify || isLegacyPuzzle) && mode !== 'svg_only' && validExistingBody) {
+      const upgradedSpec = resolveIconSpec(registry, {
+        category: candidateCat,
+        icon: candidateIcon,
+        customEmojis: config.icons?.customEmojis,
+        customSvgMap: config.icons?.customSvgMap,
+      });
+      const existingNorm = (existingSplit.emoji || '').replace(/\uFE0F/g, '');
+      const targetNorm = (upgradedSpec.emoji || '').replace(/\uFE0F/g, '');
+      if (existingNorm !== targetNorm) {
+        const displayTitle = formatDisplayTitle({ body: validExistingBody, emoji: upgradedSpec.emoji, mode });
+        if ([...displayTitle].length <= 48) {
+          return {
+            action: 'rename',
+            title: displayTitle,
+            body: validExistingBody,
+            category: upgradedSpec.category,
+            iconId: upgradedSpec.iconId,
+            emoji: upgradedSpec.emoji,
+            color: upgradedSpec.color,
+            reason,
+          };
+        }
+      }
+      return {
+        action: 'keep',
+        title: currentTitle,
+        body: validExistingBody,
+        category: upgradedSpec.category,
+        iconId: upgradedSpec.iconId,
+        emoji: existingSplit.emoji || upgradedSpec.emoji,
+        color: upgradedSpec.color,
+        reason,
+      };
+    }
+
+    // Normal keep: align stored category with the kept title's actual leading emoji to prevent split-brain.
+    const alignedCat = existingSpec ? existingSpec.category : candidateCat;
     const spec = resolveIconSpec(registry, {
-      category: cat,
-      icon: typeof rawCandidate.icon === 'string' ? rawCandidate.icon : '',
+      category: alignedCat,
+      icon: candidateIcon,
       customEmojis: config.icons?.customEmojis,
       customSvgMap: config.icons?.customSvgMap,
     });
@@ -137,7 +194,7 @@ export function validateCandidate(rawCandidate, { currentTitle = '', registry, c
   const displayTitle = formatDisplayTitle({
     body,
     emoji: spec.emoji,
-    mode: config.icons?.mode || 'svg_overlay',
+    mode,
   });
 
   if ([...displayTitle].length > 48) {

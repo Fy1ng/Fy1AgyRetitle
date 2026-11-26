@@ -223,13 +223,22 @@ test('batch scanner protects manual & archived chats, creates snapshot, and supp
     assert.equal(backend.readPbtxt(cidAuto).title, '🔒 JWT 令牌｜刷新失效修复');
     assert.equal(readIconMap(dataDir)[cidAuto].category, 'security');
 
-    // Reclassify mode (--all) updates icon-map even for already-formatted conversations
+    // Reclassify mode (--all) updates icon-map even for already-formatted conversations,
+    // and promotes keep -> rename when category emoji changes so both layers stay aligned
     const allPass = await runBatchRetitle({
       backend,
-      generator: async ctx => ({
-        candidate: { action: 'rename', category: 'ui', icon: 'tech:react', title: '侧边栏｜图标渲染', reason: '升级图标' },
-        usage: { total_tokens: 100 },
-      }),
+      generator: async ctx => {
+        if (ctx.current_title === '✨ 侧边栏｜图标渲染') {
+          return {
+            candidate: { action: 'keep', category: 'ui', icon: 'tech:react', title: '侧边栏｜图标渲染', reason: '升级分类与图标' },
+            usage: { total_tokens: 100 },
+          };
+        }
+        return {
+          candidate: { action: 'rename', category: 'ui', icon: 'tech:react', title: '侧边栏｜图标渲染', reason: '升级图标' },
+          usage: { total_tokens: 100 },
+        };
+      },
       dataDir,
       config: cfg,
       registry: reg,
@@ -239,7 +248,9 @@ test('batch scanner protects manual & archived chats, creates snapshot, and supp
       delayMs: 0,
     });
     assert.ok(allPass.scan.eligible >= 2);
+    assert.equal(backend.readPbtxt(cidAlready).title, '🎨 侧边栏｜图标渲染');
     assert.equal(readIconMap(dataDir)[cidAlready].iconId, 'tech:react');
+    assert.equal(readIconMap(dataDir)[cidAlready].emoji, '🎨');
 
     const undone = await undoRename({ backend, dataDir, config: cfg, batchId: applied.batch_id });
     assert.equal(undone.status, 'undone');
