@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node-version: ["22.14", "24"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Validate plugin manifests
+        run: node -e "const fs=require('fs'); for (const p of ['plugin/plugin.json','plugin/hooks.json','plugin/sidecars/retitle/sidecar.json','plugin/data/icons.json']) JSON.parse(fs.readFileSync(p,'utf8')); console.log('JSON manifests OK');"
+      - name: Run test suite
+        run: npm test

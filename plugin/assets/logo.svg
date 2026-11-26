@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="14" x2="112" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="78" y1="22" x2="106" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#FB923C"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="url(#bg)"/>
+  <rect x="26" y="34" width="54" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.95"/>
+  <rect x="26" y="58" width="76" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.88"/>
+  <rect x="26" y="82" width="44" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.72"/>
+  <path d="M92 22L95.5 31.5L105 35L95.5 38.5L92 48L88.5 38.5L79 35L88.5 31.5L92 22Z" fill="url(#spark)"/>
+  <circle cx="94" cy="88" r="11" fill="#10B981" stroke="#FFFFFF" stroke-width="4"/>
+  <path d="M89.5 88L92.5 91L98.8 84.8" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

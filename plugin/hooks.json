@@ -1,0 +1,11 @@
+{
+  "fy1-agy-retitle": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/hook.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

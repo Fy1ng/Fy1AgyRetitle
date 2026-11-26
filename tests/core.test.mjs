@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { isIgnoredWorkspace, loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../plugin/lib/config.mjs';
+import { buildSvgMarkup, formatDisplayTitle, inferSpecFromTitle, loadIconRegistry, resolveIconSpec, splitLeadingEmoji } from '../plugin/lib/icons.mjs';
+import { callOpenAiCompatible, extractJsonObject } from '../plugin/lib/llm/openai.mjs';
+import { buildCliPrompt } from '../plugin/lib/llm/agy-cli.mjs';
+import { withFileLock } from '../plugin/lib/lock.mjs';
+import { fileUriToPath } from '../plugin/lib/paths.mjs';
+import { parsePbtxtAnnotation, replacePbtxtTitle } from '../plugin/lib/storage.mjs';
+import { buildSnapshot, deriveProjectHint, readTranscriptTurns } from '../plugin/lib/transcript.mjs';
+import { normalizeProjectPrefix, validateCandidate, validateTitleBody } from '../plugin/lib/validator.mjs';
+
+const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugin');
+
+function makeTempDir(prefix = 'fy1-retitle-core-') {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+test('icon registry loads 32+ categories and 32+ tech icons with valid SVG markup', () => {
+  const reg = loadIconRegistry(PLUGIN_ROOT);
+  assert.ok(reg.categoryIds.length >= 32);
+  assert.ok(reg.techIds.length >= 32);
+
+  const dockerSpec = resolveIconSpec(reg, { category: 'container', icon: 'tech:docker' });
+  assert.equal(dockerSpec.iconId, 'tech:docker');
+  assert.equal(dockerSpec.emoji, '🐳');
+  assert.match(buildSvgMarkup(dockerSpec), /^<svg[\s\S]*<\/svg>$/);
+
+  const customSpec = resolveIconSpec(reg, {
+    category: 'bugfix',
+    customEmojis: { bugfix: '🐞' },
+  });
+  assert.equal(customSpec.emoji, '🐞');
+
+  const inferred = inferSpecFromTitle(reg, '🐛 登录验证码｜过期修复');
+  assert.equal(inferred.category, 'bugfix');
+
+  const legacyInferred = inferSpecFromTitle(reg, '🧩 旧标题｜兼容测试');
+  assert.equal(legacyInferred.category, 'plugin');
+});
+
+test('splitLeadingEmoji handles standard, VS16, and plain titles across modes', () => {
+  assert.deepEqual(splitLeadingEmoji('⚙️ 本地代理｜端口配置'), { emoji: '⚙️', body: '本地代理｜端口配置' });
+  assert.deepEqual(splitLeadingEmoji('🐛 Redis TTL｜过期修复'), { emoji: '🐛', body: 'Redis TTL｜过期修复' });
+  assert.deepEqual(splitLeadingEmoji('登录页｜布局优化'), { emoji: '', body: '登录页｜布局优化' });
+
+  assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_overlay' }), '🎨 登录页｜布局优化');
+  assert.equal(formatDisplayTitle({ body: '登录页｜布局优化', emoji: '🎨', mode: 'svg_only' }), '登录页｜布局优化');
+});
+
+test('validator allows scoped npm packages while blocking emails, URLs, secrets, and paths', () => {
+  const reg = loadIconRegistry(PLUGIN_ROOT);
+  const tmp = makeTempDir();
+  try {
+    const cfg = loadConfig(tmp);
+    const okPkg = validateCandidate(
+      { action: 'rename', category: 'package', icon: 'tech:typescript', title: '@types/node｜升级类型定义', reason: 'scoped pkg' },
+      { currentTitle: '', registry: reg, config: cfg },
+    );
+    assert.equal(okPkg.title, '📦 @types/node｜升级类型定义');
+    assert.equal(okPkg.iconId, 'tech:typescript');
+
+    for (const bad of [
+      '缺少分隔符',
+      '对象|半角分隔符',
+      '对象｜带空格 ',
+      '对象｜含内嵌图标 🚀',
+      '邮箱｜user@example.com 排查',
+      '路径｜C:\\Users\\test\\app',
+      '路径｜/Users/test/app',
+      '链接｜https://example.com/a',
+      '密钥｜sk-1234567890abcdef',
+    ]) {
+      assert.throws(() => validateTitleBody(bad), { message: /.+/ }, `Should reject: ${bad}`);
+    }
+
+    assert.equal(normalizeProjectPrefix('Kite LMS 邮箱验证｜修复过期', 'kite-lms'), '邮箱验证｜修复过期');
+    assert.equal(normalizeProjectPrefix('Kite 与 Maple｜校验同步', 'kite'), 'Kite 与 Maple｜校验同步');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('pbtxt parser and replacer preserve unrelated fields and escape quotes', () => {
+  const orig = 'title:"Old \\"Title\\"" last_user_view_time:{seconds:123 nanos:456} pinned:true';
+  const parsed = parsePbtxtAnnotation(orig);
+  assert.equal(parsed.title, 'Old "Title"');
+  assert.equal(parsed.pinned, true);
+  assert.equal(parsed.archived, false);
+
+  const updated = replacePbtxtTitle(orig, '🐛 登录验证码｜修复过期');
+  assert.ok(updated.includes('title:"🐛 登录验证码｜修复过期"'));
+  assert.ok(updated.includes('last_user_view_time:{seconds:123 nanos:456}'));
+  assert.ok(updated.includes('pinned:true'));
+});
+
+test('transcript parser extracts user requests, final assistant replies, and artifact hints', () => {
+  const tmp = makeTempDir();
+  try {
+    const cid = '11111111-2222-4333-8444-555555555555';
+    const brainDir = path.join(tmp, 'brain', cid);
+    const logDir = path.join(brainDir, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(path.join(brainDir, 'implementation_plan.md'), '# Redis Session Fix Plan\nDetails...', 'utf8');
+
+    const tpath = path.join(logDir, 'transcript.jsonl');
+    const lines = [
+      {
+        step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE',
+        content: '<USER_REQUEST>\n修一下这个报错\n</USER_REQUEST>\n<ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>',
+      },
+      { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', tool_calls: [{ name: 'read_file' }] },
+      { step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', content: '已定位 Redis 键过期问题。' },
+    ];
+    fs.writeFileSync(tpath, lines.map(l => JSON.stringify(l)).join('\n'), 'utf8');
+
+    const turns = readTranscriptTurns(tpath);
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0].messages[0].text, '修一下这个报错');
+    assert.equal(turns[0].messages[1].text, '已定位 Redis 键过期问题。');
+
+    const cfg = loadConfig(tmp);
+    const snap = buildSnapshot({ id: cid, name: 'Init', cwd: path.join(tmp, 'my-app'), turns }, cfg, { appDir: tmp });
+    assert.equal(snap.projectHint, 'my-app');
+    assert.ok(snap.context.artifact_hints.some(h => h.includes('Redis Session Fix Plan')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('config supports env key resolution, workspace ignore rules, and redaction', () => {
+  const tmp = makeTempDir();
+  try {
+    const saved = saveConfigPatch(tmp, {
+      provider: 'openai',
+      openai: { apiKey: '${TEST_SECRET_KEY}', model: 'deepseek-chat' },
+      projects: { ignorePaths: ['sandbox-scratch'] },
+    });
+    assert.equal(saved.provider, 'openai');
+    assert.equal(resolveOpenAiApiKey(saved, { TEST_SECRET_KEY: 'sk-live-123' }), 'sk-live-123');
+    assert.equal(isIgnoredWorkspace(saved, path.join(tmp, 'sandbox-scratch')), true);
+    assert.equal(isIgnoredWorkspace(saved, path.join(tmp, 'real-project')), false);
+
+    const withDirect = saveConfigPatch(tmp, { openai: { apiKey: 'sk-plain-secret' } });
+    assert.equal(redactConfig(withDirect).openai.apiKey, '***redacted***');
+    assert.equal(fileUriToPath('file:///C:/Users/Fy1ng/Documents/Gemini/Fy1AgyRetitle').startsWith('/C:'), false);
+    assert.equal(deriveProjectHint({ cwd: 'C:\\Users\\Fy1ng\\Documents\\Gemini\\Fy1AgyRetitle' }), 'Fy1AgyRetitle');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('file lock prevents concurrent acquisition and recovers stale locks', async () => {
+  const tmp = makeTempDir();
+  try {
+    const lockPath = path.join(tmp, 'locks', 'test.lock');
+    const res1 = await withFileLock(lockPath, async () => {
+      const inner = await withFileLock(lockPath, async () => 'should_not_run', { waitMs: 50 });
+      assert.equal(inner.acquired, false);
+      return 'ok';
+    });
+    assert.equal(res1.acquired, true);
+    assert.equal(res1.value, 'ok');
+
+    // Write a stale lock owned by a dead PID
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: 9999999, ts: Date.now() - 999999 }), 'utf8');
+    const res2 = await withFileLock(lockPath, async () => 'recovered');
+    assert.equal(res2.acquired, true);
+    assert.equal(res2.value, 'recovered');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('OpenAI-compatible backend parses response & token usage and CLI prompt respects Windows length cap', async () => {
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => { body += c; });
+    req.on('end', () => {
+      assert.equal(req.url, '/v1/chat/completions');
+      assert.equal(req.headers.authorization, 'Bearer test-key');
+      const parsed = JSON.parse(body);
+      assert.equal(parsed.model, 'deepseek-chat');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              action: 'rename',
+              category: 'bugfix',
+              icon: 'tech:redis',
+              title: 'Redis 会话｜过期排查修复',
+              reason: '明确排障目标',
+            }),
+          },
+        }],
+        usage: { prompt_tokens: 900, completion_tokens: 45, total_tokens: 945 },
+      }));
+    });
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const resp = await callOpenAiCompatible({
+      config: {
+        openai: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: 'test-key', model: 'deepseek-chat' },
+      },
+      instructions: 'Return JSON only.',
+      payload: { current_title: 'Old', recent_turns: [] },
+      timeoutMs: 5000,
+    });
+    assert.equal(resp.result.action, 'rename');
+    assert.equal(resp.result.icon, 'tech:redis');
+    assert.equal(resp.usage.total_tokens, 945);
+
+    const parsedLoose = extractJsonObject('prefix ```json\n{"action":"keep","title":"a","reason":"b"}\n```');
+    assert.equal(parsedLoose.action, 'keep');
+
+    const huge = { original_goal: 'x'.repeat(20000), recent_turns: [{ id: '0', messages: [{ role: 'user', text: 'y'.repeat(20000) }] }] };
+    const capped = buildCliPrompt('Short instructions', huge, { maxPromptChars: 4000 });
+    assert.ok(capped.length <= 4000);
+  } finally {
+    server.close();
+  }
+});

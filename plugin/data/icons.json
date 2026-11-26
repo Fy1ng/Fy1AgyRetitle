@@ -1,0 +1,361 @@
+{
+  "version": "1.0.0",
+  "categories": {
+    "bugfix": {
+      "emoji": "🐛",
+      "label": "缺陷修复",
+      "color": "#EF4444",
+      "svg": "<path d=\"m8 2 1.88 1.88\"/><path d=\"M14.12 3.88 16 2\"/><path d=\"M9 7.13v-1a3.003 3.003 0 1 1 6 0v1\"/><path d=\"M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6\"/><path d=\"M12 20v-9\"/><path d=\"M6.53 9C4.6 8.8 3 7.1 3 5\"/><path d=\"M6 13H2\"/><path d=\"M3 21c0-2.1 1.7-3.9 3.8-4\"/><path d=\"M20.97 5c0 2.1-1.6 3.8-3.5 4\"/><path d=\"M22 13h-4\"/><path d=\"M17.2 17c2.1.1 3.8 1.9 3.8 4\"/>"
+    },
+    "feature": {
+      "emoji": "✨",
+      "label": "新功能开发",
+      "color": "#F59E0B",
+      "svg": "<path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/><path d=\"M20 3v4\"/><path d=\"M22 5h-4\"/>"
+    },
+    "refactor": {
+      "emoji": "♻️",
+      "label": "代码重构",
+      "color": "#10B981",
+      "svg": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>"
+    },
+    "perf": {
+      "emoji": "⚡",
+      "label": "性能优化",
+      "color": "#EAB308",
+      "svg": "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\"/>"
+    },
+    "test": {
+      "emoji": "🧪",
+      "label": "测试验证",
+      "color": "#06B6D4",
+      "svg": "<path d=\"M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2\"/><path d=\"M8.5 2h7\"/><path d=\"M7 16h10\"/>"
+    },
+    "deploy": {
+      "emoji": "🚀",
+      "label": "构建与发布",
+      "color": "#F97316",
+      "svg": "<path d=\"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z\"/><path d=\"m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z\"/><path d=\"M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0\"/><path d=\"M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5\"/>"
+    },
+    "ui": {
+      "emoji": "🎨",
+      "label": "界面与视觉设计",
+      "color": "#EC4899",
+      "svg": "<circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\"/>"
+    },
+    "api": {
+      "emoji": "🔗",
+      "label": "接口与协议",
+      "color": "#3B82F6",
+      "svg": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>"
+    },
+    "database": {
+      "emoji": "🗄️",
+      "label": "数据库与存储",
+      "color": "#6366F1",
+      "svg": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5v14a9 3 0 0 0 18 0V5\"/><path d=\"M3 12a9 3 0 0 0 18 0\"/>"
+    },
+    "security": {
+      "emoji": "🔒",
+      "label": "安全与鉴权",
+      "color": "#DC2626",
+      "svg": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>"
+    },
+    "plugin": {
+      "emoji": "🔌",
+      "label": "插件与扩展",
+      "color": "#8B5CF6",
+      "svg": "<path d=\"M12 22v-5\"/><path d=\"M9 8V2\"/><path d=\"M15 8V2\"/><path d=\"M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z\"/>"
+    },
+    "agent": {
+      "emoji": "🤖",
+      "label": "AI 与 Agent",
+      "color": "#A855F7",
+      "svg": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>"
+    },
+    "script": {
+      "emoji": "📜",
+      "label": "脚本与命令行",
+      "color": "#14B8A6",
+      "svg": "<polyline points=\"4 17 10 11 4 5\"/><line x1=\"12\" x2=\"20\" y1=\"19\" y2=\"19\"/>"
+    },
+    "config": {
+      "emoji": "⚙️",
+      "label": "环境与配置",
+      "color": "#64748B",
+      "svg": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>"
+    },
+    "network": {
+      "emoji": "🌐",
+      "label": "网络与代理",
+      "color": "#0EA5E9",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>"
+    },
+    "mobile": {
+      "emoji": "📱",
+      "label": "移动端开发",
+      "color": "#0284C7",
+      "svg": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\"/><path d=\"M12 18h.01\"/>"
+    },
+    "desktop": {
+      "emoji": "🖥️",
+      "label": "桌面端应用",
+      "color": "#2563EB",
+      "svg": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>"
+    },
+    "container": {
+      "emoji": "🐳",
+      "label": "容器与虚拟化",
+      "color": "#0284C7",
+      "svg": "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>"
+    },
+    "git": {
+      "emoji": "🌿",
+      "label": "版本控制与仓库",
+      "color": "#EA580C",
+      "svg": "<line x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"M18 9a9 9 0 0 1-9 9\"/>"
+    },
+    "package": {
+      "emoji": "📦",
+      "label": "依赖与打包分发",
+      "color": "#D97706",
+      "svg": "<path d=\"M16.5 9.4 7.55 4.24\"/><path d=\"M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z\"/><polyline points=\"3.29 7 12 12 20.71 7\"/><line x1=\"12\" x2=\"12\" y1=\"22\" y2=\"12\"/>"
+    },
+    "data": {
+      "emoji": "📊",
+      "label": "数据分析与统计",
+      "color": "#059669",
+      "svg": "<path d=\"M3 3v18h18\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>"
+    },
+    "research": {
+      "emoji": "🔎",
+      "label": "调研与方案对比",
+      "color": "#2563EB",
+      "svg": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>"
+    },
+    "docs": {
+      "emoji": "📝",
+      "label": "文档与规范整理",
+      "color": "#4F46E5",
+      "svg": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M10 9H8\"/><path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>"
+    },
+    "knowledge": {
+      "emoji": "📚",
+      "label": "学习与知识拆解",
+      "color": "#7C3AED",
+      "svg": "<path d=\"M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z\"/><path d=\"M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z\"/>"
+    },
+    "design": {
+      "emoji": "📐",
+      "label": "架构与系统规划",
+      "color": "#0D9488",
+      "svg": "<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/>"
+    },
+    "media": {
+      "emoji": "🎬",
+      "label": "音视频与内容制作",
+      "color": "#E11D48",
+      "svg": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M7 3v18\"/><path d=\"M3 7.5h4\"/><path d=\"M3 12h18\"/><path d=\"M3 16.5h4\"/><path d=\"M17 3v18\"/><path d=\"M17 7.5h4\"/><path d=\"M17 16.5h4\"/>"
+    },
+    "schedule": {
+      "emoji": "📅",
+      "label": "日程与任务安排",
+      "color": "#0891B2",
+      "svg": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>"
+    },
+    "ops": {
+      "emoji": "🛠️",
+      "label": "运维与日志排障",
+      "color": "#B45309",
+      "svg": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>"
+    },
+    "browser": {
+      "emoji": "🧭",
+      "label": "浏览器与网页自动化",
+      "color": "#0284C7",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><polygon points=\"16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76\"/>"
+    },
+    "translate": {
+      "emoji": "🌍",
+      "label": "翻译与多语言",
+      "color": "#16A34A",
+      "svg": "<path d=\"m5 8 6 6\"/><path d=\"m4 14 6-6 2-3\"/><path d=\"M2 5h12\"/><path d=\"M7 2h1\"/><path d=\"m22 22-5-10-5 10\"/><path d=\"M14 18h6\"/>"
+    },
+    "review": {
+      "emoji": "👀",
+      "label": "代码审查与复盘",
+      "color": "#475569",
+      "svg": "<path d=\"M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>"
+    },
+    "chat": {
+      "emoji": "💬",
+      "label": "一般讨论",
+      "color": "#6B7280",
+      "svg": "<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/>"
+    }
+  },
+  "tech": {
+    "tech:typescript": {
+      "category": "feature",
+      "color": "#3178C6",
+      "fill": true,
+      "svg": "<rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" rx=\"4\" fill=\"currentColor\"/><path d=\"M7 11h6v1.8h-2V19H9v-6.2H7V11zm9.2-.2c1.4 0 2.3.6 2.8 1.4l-1.4 1c-.3-.5-.8-.8-1.4-.8-.7 0-1.1.3-1.1.8 0 .5.4.7 1.4 1.1 1.6.6 2.6 1.2 2.6 2.7 0 1.6-1.3 2.5-3.1 2.5-1.6 0-2.8-.7-3.3-1.8l1.5-.9c.3.7.9 1.1 1.8 1.1.8 0 1.3-.3 1.3-.9 0-.5-.4-.8-1.5-1.2-1.5-.6-2.4-1.2-2.4-2.6 0-1.5 1.2-2.4 2.6-2.4z\" fill=\"#ffffff\"/>"
+    },
+    "tech:javascript": {
+      "category": "feature",
+      "color": "#EAB308",
+      "fill": true,
+      "svg": "<rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" rx=\"4\" fill=\"currentColor\"/><path d=\"M11 10.5h2v6.1c0 1.8-1 2.8-2.7 2.8-1.2 0-2.1-.5-2.6-1.4l1.4-.9c.2.5.6.8 1.1.8.6 0 .8-.3.8-1.2v-6.2zm5.6-.1c1.3 0 2.2.5 2.7 1.3l-1.3.9c-.3-.4-.7-.7-1.3-.7-.6 0-1 .3-1 .7 0 .5.4.7 1.3 1 1.5.5 2.4 1.2 2.4 2.6 0 1.6-1.2 2.5-3 2.5-1.6 0-2.7-.7-3.2-1.8l1.4-.9c.3.7.9 1.1 1.7 1.1.8 0 1.2-.3 1.2-.8 0-.5-.4-.8-1.4-1.1-1.4-.5-2.3-1.2-2.3-2.5 0-1.5 1.1-2.3 2.8-2.3z\" fill=\"#111827\"/>"
+    },
+    "tech:nodejs": {
+      "category": "feature",
+      "color": "#16A34A",
+      "svg": "<path d=\"M12 2.5 20.5 7.4v9.2L12 21.5 3.5 16.6V7.4L12 2.5z\"/><path d=\"M9.5 14.5v-5l5 5v-5\"/>"
+    },
+    "tech:python": {
+      "category": "script",
+      "color": "#3776AB",
+      "svg": "<path d=\"M12 3c-3 0-3 1.3-3 2.5V8h6v1H7.5C5.5 9 4 10.3 4 12.5S5.5 16 7.5 16H9v-2c0-1.7 1.3-3 3-3h4c1.4 0 2.5-1.1 2.5-2.5v-3C18.5 4.1 16.5 3 12 3z\"/><path d=\"M12 21c3 0 3-1.3 3-2.5V16H9v-1h7.5c2 0 3.5-1.3 3.5-3.5S18.5 8 16.5 8H15v2c0 1.7-1.3 3-3 3H8c-1.4 0-2.5 1.1-2.5 2.5v3c0 1.4 2 2.5 6.5 2.5z\"/><circle cx=\"10.5\" cy=\"5.8\" r=\".8\" fill=\"currentColor\"/><circle cx=\"13.5\" cy=\"18.2\" r=\".8\" fill=\"currentColor\"/>"
+    },
+    "tech:rust": {
+      "category": "feature",
+      "color": "#EA580C",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4\"/>"
+    },
+    "tech:go": {
+      "category": "feature",
+      "color": "#00ADD8",
+      "svg": "<circle cx=\"9\" cy=\"12\" r=\"4\"/><path d=\"M9 12h4\"/><circle cx=\"17\" cy=\"12\" r=\"4\"/>"
+    },
+    "tech:react": {
+      "category": "ui",
+      "color": "#06B6D4",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"2\" fill=\"currentColor\"/><ellipse cx=\"12\" cy=\"12\" rx=\"10\" ry=\"4\"/><ellipse cx=\"12\" cy=\"12\" rx=\"10\" ry=\"4\" transform=\"rotate(60 12 12)\"/><ellipse cx=\"12\" cy=\"12\" rx=\"10\" ry=\"4\" transform=\"rotate(120 12 12)\"/>"
+    },
+    "tech:vue": {
+      "category": "ui",
+      "color": "#10B981",
+      "svg": "<path d=\"M2.5 4.5h4.2L12 13.8l5.3-9.3h4.2L12 21 2.5 4.5z\"/><path d=\"M7.4 4.5 12 12.5l4.6-8\"/>"
+    },
+    "tech:nextjs": {
+      "category": "ui",
+      "color": "#64748B",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 15.5v-7l7.5 9.5\"/><path d=\"M15 8.5v4.5\"/>"
+    },
+    "tech:electron": {
+      "category": "desktop",
+      "color": "#38BDF8",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"2\" fill=\"currentColor\"/><ellipse cx=\"12\" cy=\"12\" rx=\"9.5\" ry=\"4.5\" transform=\"rotate(35 12 12)\"/><ellipse cx=\"12\" cy=\"12\" rx=\"9.5\" ry=\"4.5\" transform=\"rotate(-35 12 12)\"/>"
+    },
+    "tech:tauri": {
+      "category": "desktop",
+      "color": "#F59E0B",
+      "svg": "<circle cx=\"15\" cy=\"9\" r=\"2.5\"/><circle cx=\"9\" cy=\"15\" r=\"2.5\"/><path d=\"M8.5 9.5A6.5 6.5 0 0 1 19 6.5\"/><path d=\"M15.5 14.5A6.5 6.5 0 0 1 5 17.5\"/>"
+    },
+    "tech:docker": {
+      "category": "container",
+      "color": "#0284C7",
+      "svg": "<path d=\"M4 13h16c0 4-3 7-8 7s-8-3-8-7Z\"/><rect x=\"6\" y=\"9\" width=\"3\" height=\"3\"/><rect x=\"10\" y=\"9\" width=\"3\" height=\"3\"/><rect x=\"14\" y=\"9\" width=\"3\" height=\"3\"/><rect x=\"10\" y=\"5\" width=\"3\" height=\"3\"/>"
+    },
+    "tech:git": {
+      "category": "git",
+      "color": "#F05032",
+      "svg": "<path d=\"m12 2 10 10-10 10L2 12Z\"/><circle cx=\"12\" cy=\"9\" r=\"1.5\"/><circle cx=\"12\" cy=\"15\" r=\"1.5\"/><circle cx=\"15.5\" cy=\"12\" r=\"1.5\"/><path d=\"M12 10.5v3M13.2 9.8l1.4 1.3\"/>"
+    },
+    "tech:github": {
+      "category": "git",
+      "color": "#64748B",
+      "svg": "<path d=\"M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4\"/><path d=\"M9 18c-4.51 2-5-2-7-2\"/>"
+    },
+    "tech:sqlite": {
+      "category": "database",
+      "color": "#0284C7",
+      "svg": "<ellipse cx=\"12\" cy=\"5\" rx=\"8\" ry=\"3\"/><path d=\"M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5\"/><path d=\"M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3\"/><path d=\"m14 9-3 4h3l-2 4\"/>"
+    },
+    "tech:postgres": {
+      "category": "database",
+      "color": "#336791",
+      "svg": "<path d=\"M6 9a6 6 0 0 1 12 0c0 4-2 6-3 10h-2c0-3-1-4-1-4s-1 1-1 4H9c-1-4-3-6-3-10Z\"/><circle cx=\"9.5\" cy=\"9\" r=\"1\" fill=\"currentColor\"/><circle cx=\"14.5\" cy=\"9\" r=\"1\" fill=\"currentColor\"/>"
+    },
+    "tech:redis": {
+      "category": "database",
+      "color": "#DC2626",
+      "svg": "<path d=\"m12 3 9 4.5-9 4.5-9-4.5L12 3Z\"/><path d=\"m3 12 9 4.5 9-4.5\"/><path d=\"m3 16.5 9 4.5 9-4.5\"/>"
+    },
+    "tech:chrome": {
+      "category": "browser",
+      "color": "#2563EB",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><line x1=\"21.17\" x2=\"12\" y1=\"8\" y2=\"8\"/><line x1=\"3.95\" x2=\"8.54\" y1=\"6.06\" y2=\"14\"/><line x1=\"10.88\" x2=\"15.46\" y1=\"21.94\" y2=\"14\"/>"
+    },
+    "tech:linux": {
+      "category": "config",
+      "color": "#CA8A04",
+      "svg": "<path d=\"M12 3c-2.5 0-4 2-4 5v2c-1.5 1.5-2.5 3.5-2.5 5.5C5.5 18.5 8 20 12 20s6.5-1.5 6.5-4.5c0-2-1-4-2.5-5.5V8c0-3-1.5-5-4-5Z\"/><path d=\"M9 20l-2 1M15 20l2 1\"/><circle cx=\"10.2\" cy=\"7.5\" r=\".7\" fill=\"currentColor\"/><circle cx=\"13.8\" cy=\"7.5\" r=\".7\" fill=\"currentColor\"/>"
+    },
+    "tech:windows": {
+      "category": "config",
+      "color": "#0EA5E9",
+      "svg": "<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"13\" y=\"13\" width=\"8\" height=\"8\" rx=\"1\"/>"
+    },
+    "tech:apple": {
+      "category": "config",
+      "color": "#64748B",
+      "svg": "<path d=\"M12 6c2-2 4-2 4-2s0 2-2 4\"/><path d=\"M16.5 9c-2 0-3 1-4.5 1s-2.5-1-4.5-1C5 9 4 11.5 4 14c0 3.5 2.5 7 5 7 1.2 0 1.8-.8 3-.8s1.8.8 3 .8c2.5 0 5-3.5 5-7 0-2.5-1-5-3.5-5Z\"/>"
+    },
+    "tech:tailwind": {
+      "category": "ui",
+      "color": "#06B6D4",
+      "svg": "<path d=\"M6 10c1-2.5 2.7-3.8 5-3.8 3.2 0 3.7 2.4 5.5 2.8 1.2.3 2.3-.2 3.2-1.4-1 2.5-2.7 3.8-5 3.8-3.2 0-3.7-2.4-5.5-2.8-1.2-.3-2.3.2-3.2 1.4Z\"/><path d=\"M3 16c1-2.5 2.7-3.8 5-3.8 3.2 0 3.7 2.4 5.5 2.8 1.2.3 2.3-.2 3.2-1.4-1 2.5-2.7 3.8-5 3.8-3.2 0-3.7-2.4-5.5-2.8-1.2-.3-2.3.2-3.2 1.4Z\"/>"
+    },
+    "tech:vite": {
+      "category": "deploy",
+      "color": "#8B5CF6",
+      "svg": "<path d=\"M3 5 12 21 21 5 12 9 3 5Z\"/><path d=\"m12 4-2.5 6h3.5l-1.5 5\"/>"
+    },
+    "tech:openai": {
+      "category": "agent",
+      "color": "#10B981",
+      "svg": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3v9l7.8 4.5\"/><path d=\"M12 12 4.2 16.5\"/>"
+    },
+    "tech:gemini": {
+      "category": "agent",
+      "color": "#3B82F6",
+      "svg": "<path d=\"M12 2c.8 5.2 4.8 9.2 10 10-5.2.8-9.2 4.8-10 10-.8-5.2-4.8-9.2-10-10 5.2-.8 9.2-4.8 10-10Z\"/>"
+    },
+    "tech:claude": {
+      "category": "agent",
+      "color": "#D97706",
+      "svg": "<path d=\"M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1\"/>"
+    },
+    "tech:figma": {
+      "category": "ui",
+      "color": "#EC4899",
+      "svg": "<path d=\"M9 2h3v7H9a3.5 3.5 0 0 1 0-7Z\"/><path d=\"M12 2h3a3.5 3.5 0 1 1 0 7h-3V2Z\"/><circle cx=\"15\" cy=\"12.5\" r=\"3.5\"/><path d=\"M9 9h3v7H9a3.5 3.5 0 0 1 0-7Z\"/><path d=\"M9 16h3v3a3.5 3.5 0 1 1-3-3Z\"/>"
+    },
+    "tech:android": {
+      "category": "mobile",
+      "color": "#22C55E",
+      "svg": "<path d=\"M5 14a7 7 0 0 1 14 0v5H5v-5Z\"/><path d=\"m7.5 6.5 1.5 2M16.5 6.5 15 8.5\"/><circle cx=\"9.5\" cy=\"12\" r=\".8\" fill=\"currentColor\"/><circle cx=\"14.5\" cy=\"12\" r=\".8\" fill=\"currentColor\"/>"
+    },
+    "tech:markdown": {
+      "category": "docs",
+      "color": "#6366F1",
+      "svg": "<rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M6 15V9l3 3 3-3v6\"/><path d=\"M17 9v6m0 0-2-2m2 2 2-2\"/>"
+    },
+    "tech:terminal": {
+      "category": "script",
+      "color": "#14B8A6",
+      "svg": "<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path d=\"m6 9 3 3-3 3\"/><path d=\"M12 15h6\"/>"
+    },
+    "tech:mcp": {
+      "category": "plugin",
+      "color": "#7C3AED",
+      "svg": "<path d=\"M4 12h4l2-5 4 10 2-5h4\"/><circle cx=\"4\" cy=\"12\" r=\"1.5\"/><circle cx=\"20\" cy=\"12\" r=\"1.5\"/>"
+    },
+    "tech:antigravity": {
+      "category": "plugin",
+      "color": "#6366F1",
+      "svg": "<path d=\"M12 3 4 20h3.5l1.6-3.8h5.8L16.5 20H20L12 3Z\"/><path d=\"M10.4 13.2 12 9.2l1.6 4h-3.2Z\"/>"
+    }
+  }
+}

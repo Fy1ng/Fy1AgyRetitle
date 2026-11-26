@@ -1,0 +1,20 @@
+{
+  "name": "fy1-agy-retitle",
+  "displayName": "Fy1 AGY Retitle",
+  "version": "0.1.0",
+  "description": "Cross-platform Antigravity 2.0 auto-retitling plugin: Stop Hook + CDP hot-refresh Sidecar, dual-layer icons (32+ semantic emojis + Lucide/Simple Icons SVG overlay), multi-LLM backends, and safe batch historical retitling with undo.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Fy1ng",
+    "url": "https://github.com/Fy1ng"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Fy1ng/Fy1AgyRetitle"
+  },
+  "suggestedPrompts": [
+    "检查 Fy1 AGY Retitle 的运行状态、Hook、Sidecar 与模型配置",
+    "预览待整理的旧会话标题并在确认后批量重命名",
+    "预览当前会话的新标题与 SVG 图标，或切换命名模型后端"
+  ]
+}
