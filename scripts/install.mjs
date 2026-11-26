@@ -39,12 +39,9 @@ function hasGlobalNodeInPath() {
 export function installPlugin({ targetDir = null, runtimeBin = null } = {}) {
   assertNodeSupported();
   const destDir = targetDir || path.join(os.homedir(), '.gemini', 'config', 'plugins', PLUGIN_ID);
-  fs.mkdirSync(path.dirname(destDir), { recursive: true });
-
-  if (fs.existsSync(destDir)) {
-    fs.rmSync(destDir, { recursive: true, force: true });
-  }
-  fs.cpSync(PLUGIN_SRC, destDir, { recursive: true });
+  fs.mkdirSync(destDir, { recursive: true });
+  // Overlay-copy in place so upgrading while the Sidecar holds its CWD on Windows never throws EBUSY.
+  fs.cpSync(PLUGIN_SRC, destDir, { recursive: true, force: true });
 
   // If system PATH lacks Node >= 22.13, pin explicit runtime (current execPath or agy-node) in hooks.json & sidecar.json
   const resolvedRuntime = runtimeBin || (hasGlobalNodeInPath() ? 'node' : (findAgyNode() || process.execPath));
