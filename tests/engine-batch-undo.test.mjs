@@ -216,11 +216,30 @@ test('batch scanner protects manual & archived chats, creates snapshot, and supp
     assert.equal(dry.backup_dir, null);
     assert.equal(dry.counts.preview, 1);
 
-    const applied = await runBatchRetitle({ backend, generator: fakeGen, dataDir, config: cfg, registry: reg, apply: true, delayMs: 0 });
+    const applied = await runBatchRetitle({ backend, generator: fakeGen, dataDir, config: cfg, registry: reg, apply: true, concurrency: 2, delayMs: 0 });
     assert.equal(applied.mode, 'apply');
     assert.ok(applied.backup_dir && fs.existsSync(applied.backup_dir));
     assert.equal(applied.counts.renamed, 1);
     assert.equal(backend.readPbtxt(cidAuto).title, '🔒 JWT 令牌｜刷新失效修复');
+    assert.equal(readIconMap(dataDir)[cidAuto].category, 'security');
+
+    // Reclassify mode (--all) updates icon-map even for already-formatted conversations
+    const allPass = await runBatchRetitle({
+      backend,
+      generator: async ctx => ({
+        candidate: { action: 'rename', category: 'ui', icon: 'tech:react', title: '侧边栏｜图标渲染', reason: '升级图标' },
+        usage: { total_tokens: 100 },
+      }),
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      unformattedOnly: false,
+      concurrency: 2,
+      delayMs: 0,
+    });
+    assert.ok(allPass.scan.eligible >= 2);
+    assert.equal(readIconMap(dataDir)[cidAlready].iconId, 'tech:react');
 
     const undone = await undoRename({ backend, dataDir, config: cfg, batchId: applied.batch_id });
     assert.equal(undone.status, 'undone');

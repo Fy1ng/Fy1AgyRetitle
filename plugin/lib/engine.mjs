@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProjectRule, isIgnoredWorkspace, loadConfig, POLICY_VERSION } from './config.mjs';
-import { readIconMap, readRecentAudit, recordAudit, recordHistory, readHistory, updateIconMap } from './ledger.mjs';
+import { readIconMap, readRecentAudit, recordAudit, recordHistory, readHistory, updateIconMapSafe } from './ledger.mjs';
 import { atomicWriteJson, readJsonFile, sleep, withFileLock, withWorkerSlot } from './lock.mjs';
 import { buildSnapshot } from './transcript.mjs';
 import { isFormattedTitle, validateCandidate } from './validator.mjs';
@@ -94,6 +94,7 @@ export async function processConversation({
   fromHook = false,
   batchId = null,
   force = false,
+  reclassify = false,
   transcriptPath = null,
   workspacePaths = null,
   cwd = null,
@@ -157,7 +158,7 @@ export async function processConversation({
       return { status: 'manual_title', conversation_id: cid, title: before.title };
     }
 
-    if (!force && state.last_fingerprint === before.fingerprint && isFormattedTitle(before.title, registry, config.icons?.mode)) {
+    if (!force && !reclassify && state.last_fingerprint === before.fingerprint && isFormattedTitle(before.title, registry, config.icons?.mode)) {
       return { status: 'unchanged', conversation_id: cid, title: before.title };
     }
 
@@ -165,6 +166,7 @@ export async function processConversation({
     if (
       fromHook &&
       !force &&
+      !reclassify &&
       state.policy_version === POLICY_VERSION &&
       state.last_turn_id === before.latestId &&
       isFormattedTitle(before.title, registry, config.icons?.mode)
@@ -174,7 +176,7 @@ export async function processConversation({
       return { status: 'unchanged', conversation_id: cid, title: before.title, skip_reason: 'same_user_turn' };
     }
 
-    const skippedTurns = force ? 0 : confirmationSkipCount(conv, state, config, registry, backend.appDir);
+    const skippedTurns = (force || reclassify) ? 0 : confirmationSkipCount(conv, state, config, registry, backend.appDir);
     const projectRule = getProjectRule(config, conv.cwd, before.projectHint);
 
     let rawCandidate;
@@ -186,7 +188,7 @@ export async function processConversation({
         poolDir,
         config.maxParallelWorkers || 2,
         (config.timeoutSeconds || 45) * 1000,
-        async () => generator(ctx, { beforeModel: () => ensureActive(backend, cid, dataDir) }),
+        async () => generator(ctx, { conversationId: cid, beforeModel: () => ensureActive(backend, cid, dataDir) }),
       );
       if (!slot.acquired) {
         throw new Error('Background naming concurrency pool is full; keeping existing title');
@@ -205,7 +207,14 @@ export async function processConversation({
           reason: '新增内容仅为确认，保留稳定标题',
         };
       } else {
-        const genRes = await invokeModel(before.context);
+        const modelCtx = reclassify
+          ? {
+              ...before.context,
+              naming_feedback:
+                'Full icon/category upgrade pass: pick the most accurate fine-grained category from available_categories and a specific tech:* icon from available_tech_icons when central. If the current title uses a generic legacy prefix (like 🧩) or lacks "｜", return action: "rename" with the upgraded category/icon (you may keep accurate "<Object>｜<Goal>" wording).',
+            }
+          : before.context;
+        const genRes = await invokeModel(modelCtx);
         rawCandidate = genRes.candidate;
         usage = genRes.usage || {};
       }
@@ -315,7 +324,7 @@ export async function processConversation({
       state.last_icon_id = validated.iconId;
       delete state.pending_title;
 
-      const iconMap = updateIconMap(dataDir, cid, {
+      const iconMap = await updateIconMapSafe(dataDir, cid, {
         category: validated.category,
         iconId: validated.iconId,
         emoji: validated.emoji,
@@ -341,6 +350,17 @@ export async function processConversation({
       result.write_backend = writeBackend;
     } else {
       result.status = 'kept';
+      if (reclassify || !readIconMap(dataDir)[cid]) {
+        const iconMap = await updateIconMapSafe(dataDir, cid, {
+          category: validated.category,
+          iconId: validated.iconId,
+          emoji: validated.emoji,
+          color: validated.color,
+        });
+        if (onIconUpdated) {
+          try { await onIconUpdated(iconMap); } catch {}
+        }
+      }
     }
 
     state.last_fingerprint = before.fingerprint;
@@ -401,7 +421,7 @@ export async function undoRename({ backend, dataDir, config, conversationId = nu
     delete st.pending_title;
     atomicWriteJson(stateFile, st);
 
-    const iconMap = updateIconMap(dataDir, cid, entry.previous_icon || null);
+    const iconMap = await updateIconMapSafe(dataDir, cid, entry.previous_icon || null);
     if (onIconUpdated) {
       try { await onIconUpdated(iconMap); } catch {}
     }

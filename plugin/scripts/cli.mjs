@@ -261,6 +261,8 @@ async function main() {
     }
 
     if (command === 'batch') {
+      const defaultLimit = flags.all ? 500 : 20;
+      const concurrency = Number(flags.concurrency || 3);
       const res = await runBatchRetitle({
         backend,
         generator,
@@ -268,10 +270,17 @@ async function main() {
         config,
         registry,
         apply: Boolean(flags.apply),
-        limit: Number(flags.limit || 20),
+        limit: Number(flags.limit || defaultLimit),
         unformattedOnly: !flags.all,
         includeManual: Boolean(flags['include-manual']),
         projectId: String(flags.project || ''),
+        concurrency: Number.isFinite(concurrency) ? concurrency : 3,
+        onProgress: flags.quiet ? null : ({ done, total, result }) => {
+          const tag = result.status === 'renamed'
+            ? `${result.previous_title} => ${result.title} [${result.icon_id}]`
+            : `${result.status}${result.title ? `: ${result.title}` : ''}${result.message ? `: ${result.message}` : ''}`;
+          process.stderr.write(`[${done}/${total}] ${tag}\n`);
+        },
       });
       outJson(res);
       return;

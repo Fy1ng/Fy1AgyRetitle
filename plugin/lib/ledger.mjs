@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { appendJsonl, atomicWriteJson, readJsonFile } from './lock.mjs';
+import { appendJsonl, atomicWriteJson, readJsonFile, withFileLock } from './lock.mjs';
 
 export function startUsageAttempt(dataDir, { purpose, conversationId, provider, model }) {
   const startedAt = Date.now();
@@ -155,6 +155,13 @@ export function updateIconMap(dataDir, conversationId, entry) {
   }
   atomicWriteJson(mapPath, current);
   return current;
+}
+
+export async function updateIconMapSafe(dataDir, conversationId, entry) {
+  const lockPath = path.join(dataDir, 'locks', 'icon-map.lock');
+  const res = await withFileLock(lockPath, async () => updateIconMap(dataDir, conversationId, entry), { waitMs: 8000 });
+  if (res.acquired) return res.value;
+  return updateIconMap(dataDir, conversationId, entry);
 }
 
 export function recordAudit(dataDir, conversationId, result) {

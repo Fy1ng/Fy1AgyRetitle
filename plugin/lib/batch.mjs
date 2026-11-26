@@ -133,8 +133,10 @@ export async function runBatchRetitle({
   unformattedOnly = true,
   includeManual = false,
   projectId = '',
-  delayMs = 250,
+  concurrency = 3,
+  delayMs = 150,
   onIconUpdated = null,
+  onProgress = null,
 }) {
   const scan = await scanHistoricalCandidates({
     backend,
@@ -153,44 +155,65 @@ export async function runBatchRetitle({
     backupDir = backend.createBackupSnapshot(path.join(dataDir, 'backups'), batchId);
   }
 
-  const items = [];
-  const counts = { renamed: 0, preview: 0, kept: 0, skipped: 0, errors: 0 };
+  const workerCount = Math.max(1, Math.min(6, Number.isInteger(concurrency) ? concurrency : 3));
+  const batchConfig = {
+    ...config,
+    maxParallelWorkers: Math.max(config.maxParallelWorkers || 2, workerCount),
+  };
 
-  for (let i = 0; i < scan.candidates.length; i++) {
-    const cand = scan.candidates[i];
-    try {
-      const res = await processConversation({
-        backend,
-        generator,
-        conversationId: cand.id,
-        dataDir,
-        config,
-        registry,
-        apply,
-        fromHook: false,
-        batchId,
-        force: false,
-        cwd: cand.cwd,
-        onIconUpdated,
-      });
-      items.push(res);
-      if (res.status === 'renamed') counts.renamed++;
-      else if (res.status === 'preview') counts.preview++;
-      else if (res.status === 'kept' || res.status === 'unchanged') counts.kept++;
-      else counts.skipped++;
-    } catch (err) {
-      counts.errors++;
-      items.push({
-        status: 'error',
-        conversation_id: cand.id,
-        previous_title: cand.current_title,
-        message: String(err?.message || err).slice(0, 300),
-      });
-    }
-    if (delayMs > 0 && i < scan.candidates.length - 1) {
-      await sleep(delayMs);
+  const items = new Array(scan.candidates.length);
+  const counts = { renamed: 0, preview: 0, kept: 0, skipped: 0, errors: 0 };
+  let nextIdx = 0;
+  let doneCount = 0;
+
+  async function runWorker() {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= scan.candidates.length) return;
+      const cand = scan.candidates[idx];
+      let res;
+      try {
+        res = await processConversation({
+          backend,
+          generator,
+          conversationId: cand.id,
+          dataDir,
+          config: batchConfig,
+          registry,
+          apply,
+          fromHook: false,
+          batchId,
+          force: false,
+          reclassify: !unformattedOnly,
+          cwd: cand.cwd,
+          onIconUpdated,
+        });
+        if (res.status === 'renamed') counts.renamed++;
+        else if (res.status === 'preview') counts.preview++;
+        else if (res.status === 'kept' || res.status === 'unchanged') counts.kept++;
+        else counts.skipped++;
+      } catch (err) {
+        counts.errors++;
+        res = {
+          status: 'error',
+          conversation_id: cand.id,
+          previous_title: cand.current_title,
+          message: String(err?.message || err).slice(0, 300),
+        };
+      }
+      items[idx] = res;
+      doneCount++;
+      if (onProgress) {
+        try { onProgress({ done: doneCount, total: scan.candidates.length, result: res }); } catch {}
+      }
+      if (delayMs > 0 && nextIdx < scan.candidates.length) {
+        await sleep(delayMs);
+      }
     }
   }
+
+  const workers = Array.from({ length: Math.min(workerCount, Math.max(1, scan.candidates.length)) }, () => runWorker());
+  await Promise.all(workers);
 
   return {
     batch_id: batchId,
