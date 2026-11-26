@@ -33,9 +33,11 @@ Pick:
 
 ## Attention Marker (Strict Mode)
 Inspect `last_assistant_reply` (especially its ending!) and `last_turn_signals` to classify `attention` as one of `"done"`, `"awaiting_confirmation"`, or `"incomplete"`:
-- `"awaiting_confirmation"`: ONLY when the assistant's last reply explicitly **pauses and waits for the user** before work can proceed or close — e.g. asking the user to approve a plan/design, choose between options, confirm merging/deploying/overwriting, provide missing required info, or complete a required manual action (login, CAPTCHA, payment, plugin enable/sign-in), OR `last_turn_signals` indicates an unanswered `ask_question` / `has_feedback_artifact`.
-- `"incomplete"`: ONLY when the assistant **explicitly stopped without finishing the user's requested task** — e.g. completed only part of the requested steps, hit an unresolved error/blocker/timeout/quota limit (`ended_with_error: true`), or explicitly listed remaining unfinished tasks that still need to be executed.
-- `"done"` (DEFAULT — strict mode): Use whenever the user's request was completed/verified or a self-contained question was fully answered. **DO NOT flag polite optional follow-ups** after a finished delivery (such as "如果你还有需要可以告诉我", "需要的话我也可以顺手做 1/2/3", "随时告诉我下一步", or offering optional extras the user did not ask for). When in doubt between `"done"` and flagging, choose `"done"`.
+- `"awaiting_confirmation"`: ONLY when the assistant's last reply explicitly **pauses and waits for the user** to make a design/plan/option decision, approve executing/merging/overwriting, provide missing required info, or complete a required manual non-testing action (login, CAPTCHA, payment, plugin enable/sign-in), OR `last_turn_signals` indicates an unanswered `ask_question` / `has_feedback_artifact`.
+- `"incomplete"`: When the requested task is **not fully closed or verified yet** — including:
+  1. The assistant **stopped without finishing** the requested steps, hit an unresolved error/blocker/timeout/quota limit (`ended_with_error: true`), or explicitly listed remaining unfinished work; OR
+  2. **Pending testing / manual verification / acceptance (待测试 / 待实测 / 待验收)**: the assistant finished coding/building/launching a test instance and explicitly asks or waits for the user to test, run, or verify the result in a live/real environment (e.g. "请你实测/试一下/验收效果", "待你测试验证无误后再合并/继续", "尚未完成人工测试"), or automated/manual tests failed or could not be run yet.
+- `"done"` (DEFAULT — strict mode): Use whenever the user's request was fully completed and verified, or a self-contained Q&A/research answer requires no further user test or sign-off. **DO NOT flag polite optional follow-ups** after a finished delivery (such as "如果你还有需要可以告诉我", "需要的话我也可以顺手做 1/2/3", "随时告诉我下一步"). When in doubt between `"done"` and flagging, choose `"done"`.
 
 ## Output Schema
 Output ONLY a single valid JSON object (no markdown fences, no commentary):
