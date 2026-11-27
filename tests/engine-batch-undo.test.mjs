@@ -422,19 +422,42 @@ test('early PreInvocation naming beats native auto-summary without premature sta
       { id: cid, dbTitle: '' },
     ]);
 
-    const backend = new AntigravityStorage({ dataRoot: appDir, rpcClient: null });
+    let rpcListCalls = 0;
+    let rpcAnnTitle = '';
+    const fakeRpc = {
+      available: true,
+      async getConversation(id) {
+        assert.equal(id, cid);
+        return {
+          id,
+          metadata: { projectId: 'proj-1' },
+          annotations: rpcAnnTitle ? { title: rpcAnnTitle } : {},
+          state: { summary: '排查 Electron 渲染进程白屏崩溃' },
+        };
+      },
+      async listConversations() {
+        rpcListCalls++;
+        return { conversations: [] };
+      },
+      async updateTitle(id, title) {
+        assert.equal(id, cid);
+        rpcAnnTitle = title;
+        fs.writeFileSync(path.join(appDir, 'annotations', `${cid}.pbtxt`), `title:"${title}"\n`, 'utf8');
+        return { annotations: { title } };
+      },
+    };
+    const backend = new AntigravityStorage({ dataRoot: appDir, rpcClient: fakeRpc });
     const reg = loadIconRegistry(PLUGIN_ROOT);
     const cfg = loadConfig(dataDir);
 
-    // 1. Early pass runs from lastUserInput; simulate native summary arriving mid-flight in SQLite
+    // 1. Early pass runs from lastUserInput; simulate real Antigravity native auto-summary arriving
+    // directly into annotations.title mid-flight (while state.summary stays raw user prompt)
     let calls = 0;
     const gen = async ctx => {
       calls++;
       if (calls === 1) {
-        // Native LS writes auto-generated English summary while early LLM is running
-        const db = new DatabaseSync(path.join(appDir, 'conversation_summaries.db'));
-        db.prepare('UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?').run('Electron Blank Screen Crash', cid);
-        db.close();
+        rpcAnnTitle = 'Electron 白屏崩溃排查';
+        fs.writeFileSync(path.join(appDir, 'annotations', `${cid}.pbtxt`), `title:"${rpcAnnTitle}"\n`, 'utf8');
         return {
           candidate: { action: 'rename', category: 'bugfix', icon: 'tech:electron', attention: 'done', title: 'Electron 窗口｜修复启动白屏', reason: '首轮抢跑' },
           usage: { total_tokens: 80 },
@@ -460,10 +483,12 @@ test('early PreInvocation naming beats native auto-summary without premature sta
     });
     assert.equal(rEarly.status, 'renamed');
     assert.equal(rEarly.phase, 'early');
-    // Must overwrite native summary AND must NOT stamp premature ✅ while agent is still running
+    // Must overwrite native annotations.title AND must NOT stamp premature ✅ while agent is still running
     assert.equal(rEarly.title, '🐛 Electron 窗口｜修复启动白屏');
     assert.equal(backend.readPbtxt(cid).title, '🐛 Electron 窗口｜修复启动白屏');
     assert.equal(readIconMap(dataDir)[cid].attention, 'none');
+    // listTitles must have used fast local SQLite instead of slow rpc.listConversations
+    assert.equal(rpcListCalls, 0);
 
     // 2. Duplicate early call is skipped with 0 LLM calls
     const rEarlyDup = await processConversation({
@@ -481,7 +506,11 @@ test('early PreInvocation naming beats native auto-summary without premature sta
     assert.equal(rEarlyDup.status, 'already_established');
     assert.equal(calls, 1);
 
-    // 3. Turn finishes, transcript is flushed, Stop runs -> attaches final ⏳ status cleanly without locking
+    // 3. Reverse race: even if native auto-summary overwrites annotations.title after early wrote it,
+    // Stop must NOT falsely lock as manual_title before last_fingerprint is established!
+    rpcAnnTitle = 'Electron 白屏崩溃排查';
+    fs.writeFileSync(path.join(appDir, 'annotations', `${cid}.pbtxt`), `title:"${rpcAnnTitle}"\n`, 'utf8');
+
     const logDir = path.join(appDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(
@@ -495,7 +524,13 @@ test('early PreInvocation naming beats native auto-summary without premature sta
 
     const rStop = await processConversation({
       backend,
-      generator: gen,
+      generator: async () => {
+        calls++;
+        return {
+          candidate: { action: 'rename', category: 'bugfix', icon: 'tech:electron', attention: 'incomplete', title: 'Electron 窗口｜修复启动白屏', reason: '等待用户测试' },
+          usage: { total_tokens: 90 },
+        };
+      },
       conversationId: cid,
       dataDir,
       config: cfg,
@@ -508,6 +543,27 @@ test('early PreInvocation naming beats native auto-summary without premature sta
     assert.equal(rStop.title, '⏳ 🐛 Electron 窗口｜修复启动白屏');
     assert.equal(backend.readPbtxt(cid).title, '⏳ 🐛 Electron 窗口｜修复启动白屏');
     assert.equal(readIconMap(dataDir)[cid].attention, 'incomplete');
+    assert.equal(rpcListCalls, 0);
+
+    // 4. Once Stop establishes last_fingerprint, a genuine user manual rename DOES lock cleanly
+    rpcAnnTitle = '我自己改的标题';
+    fs.writeFileSync(path.join(appDir, 'annotations', `${cid}.pbtxt`), `title:"${rpcAnnTitle}"\n`, 'utf8');
+    fs.appendFileSync(
+      path.join(logDir, 'transcript.jsonl'),
+      JSON.stringify({ step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>继续排查</USER_REQUEST>' }) + '\n',
+    );
+    const rManualAfterStop = await processConversation({
+      backend,
+      generator: gen,
+      conversationId: cid,
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      fromHook: false,
+    });
+    assert.equal(rManualAfterStop.status, 'manual_title');
+    assert.equal(calls, 2);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

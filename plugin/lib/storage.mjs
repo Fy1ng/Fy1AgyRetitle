@@ -243,6 +243,29 @@ export class AntigravityStorage {
 
   async listTitles(projectId = '', { excludeId = '' } = {}) {
     const titles = new Set();
+    // Prefer fast local SQLite + pbtxt (~5ms) over rpc.listConversations (~2s on desktop LS)
+    if (fs.existsSync(this.dbPath)) {
+      for (const item of this.listTopLevelConversations({ limit: 200, projectId })) {
+        if (item.id !== excludeId && !item.archived && item.title) {
+          titles.add(item.title);
+        }
+      }
+      return titles;
+    }
+    if (this.cdp?.listSummaries) {
+      try {
+        const summaries = await this.cdp.listSummaries();
+        if (summaries && typeof summaries === 'object') {
+          for (const [id, item] of Object.entries(summaries)) {
+            if (id === excludeId || item.archived || item.parentConversationId) continue;
+            if (projectId && item.projectId && item.projectId !== projectId) continue;
+            const t = item.annotationTitle || item.summary || '';
+            if (t) titles.add(t);
+          }
+          return titles;
+        }
+      } catch {}
+    }
     if (this.rpc?.available) {
       try {
         const resp = await this.rpc.listConversations({ projectId, pageSize: 100, includeArchived: false });
@@ -253,11 +276,6 @@ export class AntigravityStorage {
         }
         return titles;
       } catch {}
-    }
-    for (const item of this.listTopLevelConversations({ limit: 200, projectId })) {
-      if (item.id !== excludeId && !item.archived && item.title) {
-        titles.add(item.title);
-      }
     }
     return titles;
   }

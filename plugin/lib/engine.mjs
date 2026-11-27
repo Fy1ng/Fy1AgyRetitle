@@ -168,9 +168,8 @@ export async function processConversation({
     if (!before.hasMessages) return { status: 'empty', conversation_id: cid };
 
     if (early && !force) {
-      if (conv.has_annotation_title && before.title && before.title !== conv.raw_auto_summary) {
-        return { status: 'manual_title', conversation_id: cid, title: before.title };
-      }
+      // Antigravity's native auto-summary writes directly into annotations.title while state.summary
+      // stays the raw user prompt; only skip early naming if the title is already formatted.
       if (isFormattedTitle(before.title, registry, config.icons?.mode)) {
         return { status: 'already_established', conversation_id: cid, title: before.title };
       }
@@ -183,7 +182,9 @@ export async function processConversation({
       if (apply) atomicWriteJson(stateFile, state);
     }
 
-    const established = Boolean(state.last_fingerprint || state.last_generated_title);
+    // Do not lock on external renames when only an early PreInvocation pass has run (before Stop
+    // establishes last_fingerprint), because native auto-summary can still land mid-turn 1.
+    const established = Boolean(state.last_fingerprint || (state.last_generated_title && !state.early_named));
     if (state.locked && state.lock_reason === '检测到外部改名' && !established) {
       state.locked = false;
       state.lock_reason = '首次标题尚未建立稳定基线';
@@ -406,15 +407,10 @@ export async function processConversation({
     if (afterConv.is_subagent) return { status: 'subagent_skipped', conversation_id: cid };
     const after = buildSnapshot(afterConv, config, { appDir: backend.appDir });
     if (early) {
-      // In early mode, native auto-summary arriving or transcript advancing is expected;
-      // only abort if the user manually wrote annotations.title or Stop already formatted it.
-      if (!force) {
-        if (afterConv.has_annotation_title && after.title && after.title !== afterConv.raw_auto_summary) {
-          return { status: 'manual_title', conversation_id: cid, title: after.title };
-        }
-        if (isFormattedTitle(after.title, registry, config.icons?.mode)) {
-          return { status: 'stale_result', conversation_id: cid, title: after.title };
-        }
+      // In early mode, native auto-summary landing in annotations.title or transcript advancing is expected;
+      // only abort if Stop or another pass already formatted the title.
+      if (!force && isFormattedTitle(after.title, registry, config.icons?.mode)) {
+        return { status: 'stale_result', conversation_id: cid, title: after.title };
       }
     } else if (!force && (after.title !== before.title || after.fingerprint !== before.fingerprint)) {
       return { status: 'stale_result', conversation_id: cid, title: after.title };
