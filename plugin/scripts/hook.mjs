@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../lib/config.mjs';
-import { assertValidConversationId } from '../lib/engine.mjs';
+import { assertValidConversationId, threadStatePath } from '../lib/engine.mjs';
 import { recordAudit } from '../lib/ledger.mjs';
+import { isTrivialContext } from '../lib/llm/router.mjs';
 import { atomicWriteJson, readJsonFile } from '../lib/lock.mjs';
 import { layoutPaths } from '../lib/paths.mjs';
+import { extractUserText } from '../lib/transcript.mjs';
 
 export function isDesktopHookEvent(event, appDir) {
   for (const key of ['transcriptPath', 'artifactDirectoryPath']) {
@@ -46,32 +48,73 @@ export function dispatchHookEvent(rawInput, { env = process.env, spawnFn = spawn
   if (!text) return { dispatched: false, reason: 'empty_stdin' };
 
   const event = JSON.parse(text);
-  if (event.hookEventName && event.hookEventName !== 'Stop') return { dispatched: false, reason: 'non_stop' };
-  if (event.continuationActive) return { dispatched: false, reason: 'continuation_active' };
-  if (event.fullyIdle === false) return { dispatched: false, reason: 'not_fully_idle' };
-
-  const reason = String(event.terminationReason || '');
-  if (['USER_CANCELED', 'ERROR', 'TERMINAL_CUSTOM_HOOK'].includes(reason)) {
-    return { dispatched: false, reason: `termination_${reason}` };
+  const eventName = String(event.hookEventName || 'Stop');
+  const isPreInvocation = eventName === 'PreInvocation';
+  if (!isPreInvocation && eventName !== 'Stop') {
+    return { dispatched: false, reason: 'unsupported_event' };
   }
-  if (!isDesktopHookEvent(event, paths.appDir)) {
-    return { dispatched: false, reason: 'non_desktop' };
+
+  let reason = '';
+  let lastUserInput = '';
+
+  if (isPreInvocation) {
+    if (!config.earlyNaming) return { dispatched: false, reason: 'early_naming_disabled' };
+    if (Number.isInteger(event.invocationNum) && event.invocationNum > 1) {
+      return { dispatched: false, reason: 'not_first_invocation' };
+    }
+    if (Number.isInteger(event.initialNumSteps) && event.initialNumSteps > 2) {
+      return { dispatched: false, reason: 'not_first_turn' };
+    }
+    if (!isDesktopHookEvent(event, paths.appDir)) {
+      return { dispatched: false, reason: 'non_desktop' };
+    }
+    lastUserInput = extractUserText(String(event.lastUserInput || '')).slice(0, 1200);
+    if (!lastUserInput || isTrivialContext({ original_goal: lastUserInput, recent_turns: [] })) {
+      return { dispatched: false, reason: 'trivial_early_input' };
+    }
+  } else {
+    if (event.continuationActive) return { dispatched: false, reason: 'continuation_active' };
+    if (event.fullyIdle === false) return { dispatched: false, reason: 'not_fully_idle' };
+    reason = String(event.terminationReason || '');
+    if (['USER_CANCELED', 'ERROR', 'TERMINAL_CUSTOM_HOOK'].includes(reason)) {
+      return { dispatched: false, reason: `termination_${reason}` };
+    }
+    if (!isDesktopHookEvent(event, paths.appDir)) {
+      return { dispatched: false, reason: 'non_desktop' };
+    }
   }
 
   const cid = assertValidConversationId(event.conversationId);
+
+  if (isPreInvocation) {
+    const st = readJsonFile(threadStatePath(paths.dataDir, cid), {});
+    if (st.early_named || st.last_generated_title || st.locked) {
+      return { dispatched: false, reason: 'already_established' };
+    }
+  }
+
   const payload = {
     conversationId: cid,
+    phase: isPreInvocation ? 'early' : 'stop',
     transcriptPath: event.transcriptPath || '',
     workspacePaths: Array.isArray(event.workspacePaths) ? event.workspacePaths : [],
     cwd: event.cwd || '',
     terminationReason: reason,
+    ...(lastUserInput ? { lastUserInput } : {}),
     enqueuedAt: Date.now(),
   };
 
   if (isSidecarAlive(paths.sidecarHeartbeatPath)) {
     const queueFile = path.join(paths.queueDir, `${cid}.json`);
+    // Never let an early job overwrite an already-queued Stop finalization job
+    if (isPreInvocation && fs.existsSync(queueFile)) {
+      const existing = readJsonFile(queueFile, null);
+      if (existing?.phase === 'stop') {
+        return { dispatched: false, reason: 'stop_already_queued' };
+      }
+    }
     atomicWriteJson(queueFile, payload);
-    return { dispatched: true, mode: 'sidecar_queue', conversationId: cid };
+    return { dispatched: true, mode: 'sidecar_queue', phase: payload.phase, conversationId: cid };
   }
 
   const workerPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'worker.mjs');
@@ -87,7 +130,7 @@ export function dispatchHookEvent(rawInput, { env = process.env, spawnFn = spawn
     },
   );
   child.unref?.();
-  return { dispatched: true, mode: 'detached_worker', conversationId: cid };
+  return { dispatched: true, mode: 'detached_worker', phase: payload.phase, conversationId: cid };
 }
 
 async function readStdin(maxBytes = 1024 * 1024) {

@@ -160,7 +160,7 @@ async function main() {
         'undo [uuid] [--batch <batchId>]',
         'lock [uuid] | unlock [uuid]',
         'pause | resume',
-        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--attention on|off] [--attention-strictness strict|relaxed] [--auto-backfill on|off] [--agy-bin <path>]',
+        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--attention on|off] [--attention-strictness strict|relaxed] [--auto-backfill on|off] [--agy-bin <path>]',
       ],
     });
     return;
@@ -234,6 +234,9 @@ async function main() {
     }
     if (flags['attention-strictness']) {
       patch.attention = { ...(patch.attention || {}), strictness: String(flags['attention-strictness']) };
+    }
+    if (flags['early-naming'] !== undefined) {
+      patch.earlyNaming = ['on', 'true', '1', true].includes(flags['early-naming']);
     }
     if (flags['auto-backfill'] !== undefined) {
       const on = ['on', 'true', '1', true].includes(flags['auto-backfill']);

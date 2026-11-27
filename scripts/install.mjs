@@ -48,7 +48,15 @@ export function installPlugin({ targetDir = null, runtimeBin = null } = {}) {
   if (resolvedRuntime !== 'node') {
     const hooksPath = path.join(destDir, 'hooks.json');
     const hooks = JSON.parse(fs.readFileSync(hooksPath, 'utf8'));
-    hooks[PLUGIN_ID].Stop[0].command = `"${resolvedRuntime}" ./scripts/hook.mjs`;
+    for (const eventName of ['PreInvocation', 'Stop']) {
+      if (Array.isArray(hooks[PLUGIN_ID]?.[eventName])) {
+        for (const handler of hooks[PLUGIN_ID][eventName]) {
+          if (handler?.command) {
+            handler.command = `"${resolvedRuntime}" ./scripts/hook.mjs`;
+          }
+        }
+      }
+    }
     fs.writeFileSync(hooksPath, `${JSON.stringify(hooks, null, 2)}\n`, 'utf8');
 
     const sidecarPath = path.join(destDir, 'sidecars', 'retitle', 'sidecar.json');

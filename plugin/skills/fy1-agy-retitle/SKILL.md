@@ -32,7 +32,7 @@ metadata:
   - 扫描历史最后一条回复：`node "<入口>" attention --apply --limit 500 --concurrency 4`
   - 零 Token 为已完成旧会话补齐 `✅` 前缀：`node "<入口>" attention --backfill-done`
   - 手动标记完成 / 设置状态 / 清除全部：`node "<入口>" attention --done <会话ID>`、`attention --set <会话ID> <done|awaiting_confirmation|incomplete|none>`、`attention --clear-all [--strip]`
-  - 开关或调整严格度：`node "<入口>" configure --attention on|off --attention-strictness strict|relaxed`
+  - 开关或调整严格度 / 首轮抢跑占位：`node "<入口>" configure --attention on|off --attention-strictness strict|relaxed --early-naming on|off`
 - **撤销最近一次或指定会话/批次的改名**：
   `node "<入口>" undo`
   `node "<入口>" undo <会话ID>`

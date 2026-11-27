@@ -227,6 +227,7 @@ export class AntigravityStorage {
       name: title,
       raw_auto_summary: rawAutoSummary,
       has_pbtxt_title: pb.hasTitleField,
+      has_annotation_title: Boolean(rpcConv?.annotations?.title || cdpSummary?.annotationTitle || pb.hasTitleField),
       archived,
       pinned,
       parent_id: parentId,

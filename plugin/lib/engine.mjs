@@ -98,6 +98,8 @@ export async function processConversation({
   registry,
   apply = false,
   fromHook = false,
+  early = false,
+  lastUserInput = '',
   batchId = null,
   force = false,
   reclassify = false,
@@ -110,13 +112,17 @@ export async function processConversation({
   if (!config.enabled && !force) return { status: 'disabled', conversation_id: cid };
 
   const lockPath = path.join(dataDir, 'locks', `${cid}.lock`);
-  const waitMs = fromHook ? (config.timeoutSeconds * 2 + 15) * 1000 : 0;
+  const waitMs = early ? 0 : (fromHook ? (config.timeoutSeconds * 2 + 15) * 1000 : 0);
 
   const locked = await withFileLock(lockPath, async () => {
-    if (fromHook) await sleep(1000);
+    if (fromHook && !early) await sleep(1000);
 
     const stateFile = threadStatePath(dataDir, cid);
     const state = readJsonFile(stateFile, {});
+    if (early && !force && (state.early_named || state.last_generated_title || state.locked)) {
+      return { status: 'already_established', conversation_id: cid };
+    }
+
     let conv = await backend.read(cid, { transcriptPath, workspacePaths, cwd });
 
     if (conv.is_subagent) return { status: 'subagent_skipped', conversation_id: cid };
@@ -125,13 +131,50 @@ export async function processConversation({
       return { status: 'workspace_ignored', conversation_id: cid, cwd: conv.cwd };
     }
 
-    if (fromHook && !conv.name && (conv.turns || []).length <= 1) {
+    if (fromHook && !early && !conv.name && (conv.turns || []).length <= 1) {
       await sleep(1200);
       conv = await backend.read(cid, { transcriptPath, workspacePaths, cwd });
     }
 
+    // During PreInvocation (early first-turn pass), transcript.jsonl may not be flushed yet:
+    // synthesize turn 0 directly from the hook's lastUserInput so we can race ahead of native naming.
+    const hasUserTurn = Array.isArray(conv.turns) && conv.turns.some(t =>
+      Array.isArray(t.messages) && t.messages.some(m => m.role === 'user' && m.text)
+    );
+    if (early && !hasUserTurn && String(lastUserInput || '').trim()) {
+      const cleanInput = String(lastUserInput).trim();
+      conv = {
+        ...conv,
+        turns: [{
+          id: '0',
+          step_index: 0,
+          last_step_index: 0,
+          status: 'DONE',
+          raw_user_text: cleanInput,
+          has_attachments: false,
+          messages: [{ role: 'user', text: cleanInput }],
+          last_assistant_full: '',
+          tail_signals: {
+            ended_with_error: false,
+            pending_tool_names: [],
+            has_feedback_artifact: false,
+            has_unanswered_user: true,
+          },
+        }],
+      };
+    }
+
     const before = buildSnapshot(conv, config, { appDir: backend.appDir });
     if (!before.hasMessages) return { status: 'empty', conversation_id: cid };
+
+    if (early && !force) {
+      if (conv.has_annotation_title && before.title && before.title !== conv.raw_auto_summary) {
+        return { status: 'manual_title', conversation_id: cid, title: before.title };
+      }
+      if (isFormattedTitle(before.title, registry, config.icons?.mode)) {
+        return { status: 'already_established', conversation_id: cid, title: before.title };
+      }
+    }
 
     if (state.pending_title && state.pending_title === before.title) {
       state.last_seen_title = before.title;
@@ -249,7 +292,13 @@ export async function processConversation({
           reason: '新增内容仅为确认，保留稳定标题',
         };
       } else {
-        const modelCtx = reclassify
+        const modelCtx = early
+          ? {
+              ...before.context,
+              naming_feedback:
+                'Early first-turn naming pass (assistant has not replied yet): generate an accurate initial "<Object>｜<Goal>" title, category, and icon from the user request to immediately replace the native auto-title.',
+            }
+          : reclassify
           ? {
               ...before.context,
               naming_feedback:
@@ -269,10 +318,16 @@ export async function processConversation({
       rawCandidate = { ...rawCandidate, attention: state.manual_attention_override.state };
     }
 
+    // Early pass must NOT attach premature ✅/❓/⏳ before the assistant finishes its reply;
+    // Stop Hook will finalize the true status right after the turn ends.
+    const validationConfig = early
+      ? { ...config, attention: { ...(config.attention || {}), enabled: false } }
+      : config;
+
     let validated = validateCandidate(rawCandidate, {
       currentTitle: before.title,
       registry,
-      config,
+      config: validationConfig,
       projectHint: before.projectHint,
       projectRule,
       reclassify,
@@ -293,7 +348,7 @@ export async function processConversation({
         validated = validateCandidate(retryRes.candidate, {
           currentTitle: before.title,
           registry,
-          config,
+          config: validationConfig,
           projectHint: before.projectHint,
           projectRule,
           reclassify,
@@ -340,26 +395,44 @@ export async function processConversation({
     // Optimistic lock re-check before writing
     if (!force) {
       if (!loadConfig(dataDir).enabled) return { status: 'disabled', conversation_id: cid };
-      if (readJsonFile(stateFile, {}).locked) return { status: 'locked', conversation_id: cid };
+      const freshState = readJsonFile(stateFile, {});
+      if (freshState.locked) return { status: 'locked', conversation_id: cid };
+      if (early && (freshState.early_named || freshState.last_generated_title)) {
+        return { status: 'stale_result', conversation_id: cid, title: freshState.last_seen_title || '' };
+      }
     }
     const afterConv = await backend.read(cid, { transcriptPath, workspacePaths, cwd });
     if (afterConv.archived) return { status: 'archived', conversation_id: cid };
+    if (afterConv.is_subagent) return { status: 'subagent_skipped', conversation_id: cid };
     const after = buildSnapshot(afterConv, config, { appDir: backend.appDir });
-    if (!force && (after.title !== before.title || after.fingerprint !== before.fingerprint)) {
+    if (early) {
+      // In early mode, native auto-summary arriving or transcript advancing is expected;
+      // only abort if the user manually wrote annotations.title or Stop already formatted it.
+      if (!force) {
+        if (afterConv.has_annotation_title && after.title && after.title !== afterConv.raw_auto_summary) {
+          return { status: 'manual_title', conversation_id: cid, title: after.title };
+        }
+        if (isFormattedTitle(after.title, registry, config.icons?.mode)) {
+          return { status: 'stale_result', conversation_id: cid, title: after.title };
+        }
+      }
+    } else if (!force && (after.title !== before.title || after.fingerprint !== before.fingerprint)) {
       return { status: 'stale_result', conversation_id: cid, title: after.title };
     }
 
     Object.assign(state, {
-      last_seen_title: before.title,
-      last_turn_id: before.latestId,
-      last_assistant_step_index: before.lastAssistantStepIndex,
+      last_seen_title: early ? after.title : before.title,
+      last_turn_id: early ? null : before.latestId,
+      last_assistant_step_index: early ? null : before.lastAssistantStepIndex,
       scope_key: before.scopeKey,
       updated_at: Math.floor(Date.now() / 1000),
       policy_version: POLICY_VERSION,
       confirmation_skips: skippedTurns > 0 ? (state.confirmation_skips || 0) + skippedTurns : 0,
+      ...(early ? { early_named: true } : {}),
     });
 
-    if (validated.action === 'rename' && validated.title !== before.title) {
+    const baselineTitle = early ? after.title : before.title;
+    if (validated.action === 'rename' && validated.title !== baselineTitle) {
       const prevIcon = readIconMap(dataDir)[cid] || null;
       state.pending_title = validated.title;
       atomicWriteJson(stateFile, state);
@@ -390,16 +463,17 @@ export async function processConversation({
         type: 'rename',
         conversation_id: cid,
         batch_id: batchId,
-        previous_title: before.title,
+        previous_title: baselineTitle,
         new_title: validated.title,
         previous_icon: prevIcon,
         new_icon: iconMap[cid],
         write_backend: writeBackend,
-        reason: validated.reason,
+        reason: early ? `[首轮抢跑] ${validated.reason}` : validated.reason,
       });
 
       result.status = 'renamed';
       result.write_backend = writeBackend;
+      if (early) result.phase = 'early';
     } else {
       result.status = 'kept';
       state.last_attention = validated.attention;
@@ -419,7 +493,9 @@ export async function processConversation({
       }
     }
 
-    state.last_fingerprint = before.fingerprint;
+    if (!early) {
+      state.last_fingerprint = before.fingerprint;
+    }
     atomicWriteJson(stateFile, state);
     recordAudit(dataDir, cid, result);
     return result;

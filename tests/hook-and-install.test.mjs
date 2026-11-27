@@ -86,7 +86,38 @@ test('hook event filter blocks CLI/IDE and dispatches to sidecar queue or detach
       const r2 = dispatchHookEvent(event, { env: { ...process.env } });
       assert.equal(r2.dispatched, true);
       assert.equal(r2.mode, 'sidecar_queue');
+      assert.equal(r2.phase, 'stop');
       assert.ok(fs.existsSync(path.join(dataDir, 'queue', `${cid}.json`)));
+
+      // 3. PreInvocation early naming: skips when stop is already queued, skips invocationNum > 1 and trivial text, dispatches cleanly for new chat
+      const cid2 = '88888888-9999-4aaa-8bbb-cccccccccccc';
+      const preBase = {
+        hookEventName: 'PreInvocation',
+        conversationId: cid2,
+        transcriptPath: `C:\\Users\\a\\.gemini\\antigravity\\brain\\${cid2}\\.system_generated\\logs\\transcript.jsonl`,
+        invocationNum: 1,
+        initialNumSteps: 0,
+        lastUserInput: '排查 Electron 渲染进程白屏崩溃',
+      };
+      const rPreOk = dispatchHookEvent(JSON.stringify(preBase), { env: { ...process.env } });
+      assert.equal(rPreOk.dispatched, true);
+      assert.equal(rPreOk.phase, 'early');
+      const queuedEarly = JSON.parse(fs.readFileSync(path.join(dataDir, 'queue', `${cid2}.json`), 'utf8'));
+      assert.equal(queuedEarly.phase, 'early');
+      assert.equal(queuedEarly.lastUserInput, '排查 Electron 渲染进程白屏崩溃');
+
+      const rPre2nd = dispatchHookEvent(JSON.stringify({ ...preBase, invocationNum: 2 }), { env: { ...process.env } });
+      assert.equal(rPre2nd.dispatched, false);
+      assert.equal(rPre2nd.reason, 'not_first_invocation');
+
+      const rPreTrivial = dispatchHookEvent(JSON.stringify({ ...preBase, lastUserInput: '你好！' }), { env: { ...process.env } });
+      assert.equal(rPreTrivial.dispatched, false);
+      assert.equal(rPreTrivial.reason, 'trivial_early_input');
+
+      // PreInvocation must NOT overwrite an already-queued Stop job
+      const rPreBlocked = dispatchHookEvent(JSON.stringify({ ...preBase, conversationId: cid }), { env: { ...process.env } });
+      assert.equal(rPreBlocked.dispatched, false);
+      assert.equal(rPreBlocked.reason, 'stop_already_queued');
     } finally {
       if (prevApp === undefined) delete process.env.FY1_AGY_APP_DATA_DIR; else process.env.FY1_AGY_APP_DATA_DIR = prevApp;
       if (prevData === undefined) delete process.env.FY1_AGY_RETITLE_DATA; else process.env.FY1_AGY_RETITLE_DATA = prevData;
@@ -103,10 +134,13 @@ test('page-bridge.js syntax is valid and install/uninstall scripts work cleanly 
   const tmp = makeTempDir();
   try {
     const dest = path.join(tmp, 'plugins', 'fy1-agy-retitle');
-    const res = installPlugin({ targetDir: dest, runtimeBin: 'node' });
+    const res = installPlugin({ targetDir: dest, runtimeBin: 'C:\\custom\\agy-node.cmd' });
     assert.equal(res.installedDir, dest);
     assert.ok(fs.existsSync(path.join(dest, 'plugin.json')));
     assert.ok(fs.existsSync(path.join(dest, 'hooks.json')));
+    const installedHooks = JSON.parse(fs.readFileSync(path.join(dest, 'hooks.json'), 'utf8'));
+    assert.ok(installedHooks['fy1-agy-retitle'].PreInvocation[0].command.includes('agy-node.cmd'));
+    assert.ok(installedHooks['fy1-agy-retitle'].Stop[0].command.includes('agy-node.cmd'));
     assert.ok(fs.existsSync(path.join(dest, 'sidecars', 'retitle', 'sidecar.json')));
     assert.ok(fs.existsSync(path.join(dest, 'skills', 'fy1-agy-retitle', 'SKILL.md')));
 

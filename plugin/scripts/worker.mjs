@@ -52,6 +52,8 @@ async function main() {
       registry,
       apply: true,
       fromHook: true,
+      early: payload.phase === 'early',
+      lastUserInput: payload.lastUserInput || '',
       transcriptPath: payload.transcriptPath || null,
       workspacePaths: payload.workspacePaths || null,
       cwd: payload.cwd || null,

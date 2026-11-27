@@ -30,6 +30,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     enabled: true,
     strictness: 'strict', // 'strict' | 'relaxed'
   },
+  earlyNaming: true,
   projects: {
     ignorePaths: [],
     rules: {},
@@ -78,6 +79,9 @@ export function validateConfig(cfg) {
   }
   if (!['strict', 'relaxed'].includes(cfg.attention?.strictness)) {
     throw new Error(`Unsupported attention.strictness: ${cfg.attention?.strictness}`);
+  }
+  if (typeof cfg.earlyNaming !== 'boolean') {
+    throw new Error('config.earlyNaming must be boolean');
   }
   const ranges = [
     ['recentTurns', 3, 10],

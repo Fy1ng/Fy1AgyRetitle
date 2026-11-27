@@ -156,11 +156,15 @@ export async function startSidecar() {
       try { fs.unlinkSync(fullPath); } catch {}
       return;
     }
-    try { fs.unlinkSync(fullPath); } catch {}
-    if (!payload?.conversationId) return;
+    if (!payload?.conversationId) {
+      try { fs.unlinkSync(fullPath); } catch {}
+      return;
+    }
 
     const cid = String(payload.conversationId).toLowerCase();
+    // Leave newer Stop/early queue file intact until current job finishes, then drainQueue picks it up!
     if (activeJobs.has(cid)) return;
+    try { fs.unlinkSync(fullPath); } catch {}
     activeJobs.add(cid);
     try {
       const config = loadConfig(paths.dataDir);
@@ -181,22 +185,26 @@ export async function startSidecar() {
         registry,
         apply: true,
         fromHook: true,
+        early: payload.phase === 'early',
+        lastUserInput: payload.lastUserInput || '',
         transcriptPath: payload.transcriptPath || null,
         workspacePaths: payload.workspacePaths || null,
         cwd: payload.cwd || null,
         onIconUpdated: pushIcons,
       });
       if (res.status !== 'renamed' && res.status !== 'kept') {
-        recordAudit(paths.dataDir, cid, { ...res, via: 'sidecar' });
+        recordAudit(paths.dataDir, cid, { ...res, via: 'sidecar', phase: payload.phase || 'stop' });
       }
     } catch (err) {
       recordAudit(paths.dataDir, cid, {
         status: 'error',
         via: 'sidecar',
+        phase: payload.phase || 'stop',
         message: String(err?.message || err).slice(0, 300),
       });
     } finally {
       activeJobs.delete(cid);
+      void drainQueue();
     }
   }
 

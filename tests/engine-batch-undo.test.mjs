@@ -409,3 +409,106 @@ test('attention prefix marks awaiting_confirmation/incomplete, bypasses confirma
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('early PreInvocation naming beats native auto-summary without premature status badge and hands off cleanly to Stop', async () => {
+  const tmp = makeTempDir('fy1-retitle-early-');
+  try {
+    const appDir = path.join(tmp, 'app');
+    const dataDir = path.join(tmp, 'data');
+    const cid = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
+
+    // Brand new conversation: no transcript.jsonl yet, empty initial title
+    seedFakeAppDir(appDir, [
+      { id: cid, dbTitle: '' },
+    ]);
+
+    const backend = new AntigravityStorage({ dataRoot: appDir, rpcClient: null });
+    const reg = loadIconRegistry(PLUGIN_ROOT);
+    const cfg = loadConfig(dataDir);
+
+    // 1. Early pass runs from lastUserInput; simulate native summary arriving mid-flight in SQLite
+    let calls = 0;
+    const gen = async ctx => {
+      calls++;
+      if (calls === 1) {
+        // Native LS writes auto-generated English summary while early LLM is running
+        const db = new DatabaseSync(path.join(appDir, 'conversation_summaries.db'));
+        db.prepare('UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?').run('Electron Blank Screen Crash', cid);
+        db.close();
+        return {
+          candidate: { action: 'rename', category: 'bugfix', icon: 'tech:electron', attention: 'done', title: 'Electron 窗口｜修复启动白屏', reason: '首轮抢跑' },
+          usage: { total_tokens: 80 },
+        };
+      }
+      return {
+        candidate: { action: 'keep', category: 'bugfix', icon: 'tech:electron', attention: 'incomplete', title: 'Electron 窗口｜修复启动白屏', reason: '等待用户测试' },
+        usage: { total_tokens: 90 },
+      };
+    };
+
+    const rEarly = await processConversation({
+      backend,
+      generator: gen,
+      conversationId: cid,
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      fromHook: true,
+      early: true,
+      lastUserInput: '排查 Electron 渲染进程白屏崩溃',
+    });
+    assert.equal(rEarly.status, 'renamed');
+    assert.equal(rEarly.phase, 'early');
+    // Must overwrite native summary AND must NOT stamp premature ✅ while agent is still running
+    assert.equal(rEarly.title, '🐛 Electron 窗口｜修复启动白屏');
+    assert.equal(backend.readPbtxt(cid).title, '🐛 Electron 窗口｜修复启动白屏');
+    assert.equal(readIconMap(dataDir)[cid].attention, 'none');
+
+    // 2. Duplicate early call is skipped with 0 LLM calls
+    const rEarlyDup = await processConversation({
+      backend,
+      generator: gen,
+      conversationId: cid,
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      fromHook: true,
+      early: true,
+      lastUserInput: '排查 Electron 渲染进程白屏崩溃',
+    });
+    assert.equal(rEarlyDup.status, 'already_established');
+    assert.equal(calls, 1);
+
+    // 3. Turn finishes, transcript is flushed, Stop runs -> attaches final ⏳ status cleanly without locking
+    const logDir = path.join(appDir, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(logDir, 'transcript.jsonl'),
+      [
+        { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>排查 Electron 渲染进程白屏崩溃</USER_REQUEST>' },
+        { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', content: '已修复白屏并拉起测试窗口，请实测验收。' },
+      ].map(x => JSON.stringify(x)).join('\n') + '\n',
+      'utf8',
+    );
+
+    const rStop = await processConversation({
+      backend,
+      generator: gen,
+      conversationId: cid,
+      dataDir,
+      config: cfg,
+      registry: reg,
+      apply: true,
+      fromHook: false,
+    });
+    assert.equal(calls, 2);
+    assert.equal(rStop.status, 'renamed');
+    assert.equal(rStop.title, '⏳ 🐛 Electron 窗口｜修复启动白屏');
+    assert.equal(backend.readPbtxt(cid).title, '⏳ 🐛 Electron 窗口｜修复启动白屏');
+    assert.equal(readIconMap(dataDir)[cid].attention, 'incomplete');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
