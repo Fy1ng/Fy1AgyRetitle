@@ -8,6 +8,7 @@ import { loadConfig } from '../../lib/config.mjs';
 import { processConversation } from '../../lib/engine.mjs';
 import { loadIconRegistry, resolveIconSpec } from '../../lib/icons.mjs';
 import { readIconMap, recordAudit } from '../../lib/ledger.mjs';
+import { AgyAcpClient } from '../../lib/llm/agy-acp.mjs';
 import { generateCandidate } from '../../lib/llm/router.mjs';
 import { atomicWriteJson, readJsonFile } from '../../lib/lock.mjs';
 import { layoutPaths, pluginRootDir } from '../../lib/paths.mjs';
@@ -120,12 +121,17 @@ export async function startSidecar() {
     onUserAction: ev => { void handleUserAction(ev); },
   });
   backend = new AntigravityStorage({ dataRoot: paths.appDir, cdpBridge: cdp });
+  const acpClient = new AgyAcpClient({ dataDir: paths.dataDir });
 
   const activeJobs = new Set();
   let stopped = false;
   let backfillDay = new Date().toISOString().slice(0, 10);
   let backfillCountToday = 0;
   let lastBackfillAt = 0;
+
+  function shouldKeepAcpWarm(cfg) {
+    return Boolean(cfg.enabled && cfg.provider === 'agy' && (cfg.agy?.transport || 'auto') !== 'print');
+  }
 
   function writeHeartbeat() {
     try {
@@ -137,6 +143,7 @@ export async function startSidecar() {
         cdpConnected: health.connected,
         windows: health.windows,
         activeJobs: activeJobs.size,
+        acp: acpClient.health(),
       });
     } catch {}
   }
@@ -178,6 +185,7 @@ export async function startSidecar() {
           registry,
           pluginRoot: PLUGIN_ROOT,
           beforeModel: opts?.beforeModel,
+          acpClient: shouldKeepAcpWarm(config) ? acpClient : null,
         }),
         conversationId: cid,
         dataDir: paths.dataDir,
@@ -263,6 +271,7 @@ export async function startSidecar() {
             registry,
             pluginRoot: PLUGIN_ROOT,
             beforeModel: opts?.beforeModel,
+            acpClient: shouldKeepAcpWarm(config) ? acpClient : null,
           }),
           conversationId: target.id,
           dataDir: paths.dataDir,
@@ -303,18 +312,38 @@ export async function startSidecar() {
       }
     } catch {}
     await maybeRunAutoBackfill();
+    try {
+      const cfg = loadConfig(paths.dataDir);
+      if (!shouldKeepAcpWarm(cfg) && acpClient.health().running && acpClient.health().inFlight === 0) {
+        await acpClient.close();
+      }
+    } catch {}
     writeHeartbeat();
   };
 
   writeHeartbeat();
   void tick();
+  // Background zero-token ACP warmup 2s after sidecar launch when provider=agy
+  const warmupTimer = setTimeout(() => {
+    if (stopped) return;
+    try {
+      const cfg = loadConfig(paths.dataDir);
+      if (shouldKeepAcpWarm(cfg)) {
+        acpClient.ensureStarted({ binary: cfg.agy?.bin || null }).then(writeHeartbeat).catch(() => {});
+      }
+    } catch {}
+  }, 2000);
+  warmupTimer.unref?.();
+
   const timer = setInterval(() => { void tick(); }, Math.max(1500, loadConfig(paths.dataDir).cdpPollIntervalMs || 2500));
 
   async function shutdown() {
     if (stopped) return;
     stopped = true;
+    clearTimeout(warmupTimer);
     clearInterval(timer);
     try { queueWatcher?.close(); } catch {}
+    try { await acpClient.close(); } catch {}
     try { await cdp.stop(); } catch {}
     try {
       if (fs.existsSync(paths.sidecarHeartbeatPath)) fs.unlinkSync(paths.sidecarHeartbeatPath);

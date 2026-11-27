@@ -19,6 +19,7 @@ import {
 } from '../lib/engine.mjs';
 import { loadIconRegistry } from '../lib/icons.mjs';
 import { buildUsageReport, readHistory } from '../lib/ledger.mjs';
+import { AgyAcpClient } from '../lib/llm/agy-acp.mjs';
 import { findAgyBinary } from '../lib/llm/agy-cli.mjs';
 import { findCodexBinary } from '../lib/llm/codex-cli.mjs';
 import { generateAttentionAssessment, generateCandidate } from '../lib/llm/router.mjs';
@@ -105,8 +106,10 @@ async function cmdDoctor(paths, config, registry, flags) {
       cdp_port_detected: cdpPort,
       cdp_connected: Boolean(backend.cdp?.health().connected),
       sidecar_running: Boolean(status.sidecar?.running),
+      sidecar_acp_ready: Boolean(status.sidecar?.acp?.ready),
       agy_bin: agyBin,
       agy_ok: agyOk,
+      agy_transport: config.agy?.transport || 'auto',
       codex_bin: codexBin,
       openai_api_key_present: Boolean(resolveOpenAiApiKey(config)),
       icon_catalog: {
@@ -160,7 +163,7 @@ async function main() {
         'undo [uuid] [--batch <batchId>]',
         'lock [uuid] | unlock [uuid]',
         'pause | resume',
-        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--attention on|off] [--attention-strictness strict|relaxed] [--auto-backfill on|off] [--agy-bin <path>]',
+        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--agy-transport auto|acp|print] [--attention on|off] [--attention-strictness strict|relaxed] [--auto-backfill on|off] [--agy-bin <path>]',
       ],
     });
     return;
@@ -225,6 +228,9 @@ async function main() {
       const resolved = findAgyBinary(String(flags['agy-bin']));
       patch.agy = { ...(patch.agy || {}), bin: resolved };
     }
+    if (flags['agy-transport']) {
+      patch.agy = { ...(patch.agy || {}), transport: String(flags['agy-transport']) };
+    }
     if (flags['icon-mode']) {
       patch.icons = { ...(patch.icons || {}), mode: String(flags['icon-mode']) };
     }
@@ -251,6 +257,11 @@ async function main() {
   }
 
   const { backend, close } = await createLiveBackend(paths, { connectCdp: true });
+  const useBatchAcp =
+    (command === 'batch' || (command === 'attention' && !flags['backfill-done'] && !flags['clear-all'] && !flags.done && !flags.clear && !flags.set)) &&
+    config.provider === 'agy' &&
+    (config.agy?.transport || 'auto') !== 'print';
+  const acpClient = useBatchAcp ? new AgyAcpClient({ dataDir: paths.dataDir }) : null;
   try {
     const generator = (ctx, opts) => generateCandidate({
       dataDir: paths.dataDir,
@@ -260,6 +271,7 @@ async function main() {
       registry,
       pluginRoot: PLUGIN_ROOT,
       beforeModel: opts?.beforeModel,
+      acpClient,
     });
 
     if (command === 'scan') {
@@ -397,6 +409,7 @@ async function main() {
           config,
           payload,
           pluginRoot: PLUGIN_ROOT,
+          acpClient,
         }),
         dataDir: paths.dataDir,
         config,
@@ -473,6 +486,9 @@ async function main() {
 
     throw new Error(`Unknown command: ${command}`);
   } finally {
+    if (acpClient) {
+      try { await acpClient.close(); } catch {}
+    }
     await close();
   }
 }

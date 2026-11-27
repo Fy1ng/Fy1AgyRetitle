@@ -37,6 +37,19 @@ function mergeUsage(a = {}, b = {}) {
   return out;
 }
 
+async function callAgyWithFallback({ dataDir, config, instructions, payload, timeoutMs, acpClient = null }) {
+  const transport = config.agy?.transport || 'auto';
+  if (acpClient && transport !== 'print') {
+    try {
+      return await acpClient.call({ config, instructions, payload, timeoutMs });
+    } catch (err) {
+      if (transport === 'acp') throw err;
+      // Graceful fallback to `agy -p` on any older CLI or transient ACP failure
+    }
+  }
+  return callAgyCli({ dataDir, config, instructions, payload, timeoutMs });
+}
+
 export async function generateCandidate({
   dataDir,
   conversationId,
@@ -45,6 +58,7 @@ export async function generateCandidate({
   registry,
   pluginRoot = pluginRootDir(),
   beforeModel = null,
+  acpClient = null,
 }) {
   if (isTrivialContext(context)) {
     return {
@@ -89,7 +103,7 @@ export async function generateCandidate({
       } else if (config.provider === 'codex') {
         resp = await callCodexCli({ dataDir, config, instructions, payload, timeoutMs: remainingMs });
       } else {
-        resp = await callAgyCli({ dataDir, config, instructions, payload, timeoutMs: remainingMs });
+        resp = await callAgyWithFallback({ dataDir, config, instructions, payload, timeoutMs: remainingMs, acpClient });
       }
       usage = resp.usage || {};
       status = 'completed';
@@ -128,6 +142,7 @@ export async function generateAttentionAssessment({
   payload,
   pluginRoot = pluginRootDir(),
   beforeModel = null,
+  acpClient = null,
 }) {
   const instructions = fs.readFileSync(path.join(pluginRoot, 'prompts', 'attention.md'), 'utf8');
   const enriched = {
@@ -153,7 +168,7 @@ export async function generateAttentionAssessment({
     } else if (config.provider === 'codex') {
       resp = await callCodexCli({ dataDir, config, instructions, payload: enriched, timeoutMs });
     } else {
-      resp = await callAgyCli({ dataDir, config, instructions, payload: enriched, timeoutMs });
+      resp = await callAgyWithFallback({ dataDir, config, instructions, payload: enriched, timeoutMs, acpClient });
     }
     usage = resp.usage || {};
     status = 'completed';

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -18,6 +19,7 @@ import {
   splitLeadingEmoji,
   splitTitlePrefixes,
 } from '../plugin/lib/icons.mjs';
+import { AgyAcpClient, normalizeAcpUsage } from '../plugin/lib/llm/agy-acp.mjs';
 import { callOpenAiCompatible, extractJsonObject } from '../plugin/lib/llm/openai.mjs';
 import { isTrivialContext } from '../plugin/lib/llm/router.mjs';
 import { buildCliPrompt } from '../plugin/lib/llm/agy-cli.mjs';
@@ -330,5 +332,104 @@ test('OpenAI-compatible backend parses response & token usage and CLI prompt res
     assert.ok(capped.length <= 4000);
   } finally {
     server.close();
+  }
+});
+
+test('AgyAcpClient multiplexes concurrent sessions, cancels tool permissions, normalizes usage, and closes cleanly', async () => {
+  const tmp = makeTempDir('fy1-retitle-acp-');
+  try {
+    const closedSessions = [];
+    const cancelledPermissions = [];
+    let sessionSeq = 0;
+
+    const fakeSpawn = () => {
+      const child = new EventEmitter();
+      child.pid = 42424;
+      child.killed = false;
+      child.exitCode = null;
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = {
+        writable: true,
+        end() { this.writable = false; },
+        write(chunk) {
+          for (const line of String(chunk).split(/\r?\n/).filter(Boolean)) {
+            const msg = JSON.parse(line);
+            if (msg.method === 'initialize') {
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n'));
+            } else if (msg.method === 'session/new') {
+              const sid = `sess-${++sessionSeq}`;
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: sid } }) + '\n'));
+            } else if (msg.method === 'session/set_model') {
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: {} }) + '\n'));
+            } else if (msg.method === 'session/close') {
+              closedSessions.push(msg.params.sessionId);
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: {} }) + '\n'));
+            } else if (msg.method === 'session/prompt') {
+              const sid = msg.params.sessionId;
+              const text = msg.params.prompt[0].text;
+              // Simulate an unexpected server->client tool permission request on sess-2
+              if (sid === 'sess-2') {
+                child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 999, method: 'session/request_permission', params: { tool: 'run_command' } }) + '\n'));
+              }
+              const tag = text.includes('ALPHA') ? 'Alpha｜任务一' : 'Beta｜任务二';
+              setTimeout(() => {
+                child.stdout.emit('data', Buffer.from(JSON.stringify({
+                  jsonrpc: '2.0',
+                  method: 'session/update',
+                  params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { text: `{"action":"rename","category":"feature","icon":"","attention":"done","title":"${tag}","reason":"ok"}` } } },
+                }) + '\n'));
+                child.stdout.emit('data', Buffer.from(JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: msg.id,
+                  result: {
+                    stopReason: 'end_turn',
+                    usage: { inputTokens: 1200, outputTokens: 50, cachedReadTokens: 100, thoughtTokens: 12, totalTokens: 1250 },
+                  },
+                }) + '\n'));
+              }, 10);
+            } else if (msg.id === 999 && msg.result?.outcome?.outcome === 'cancelled') {
+              cancelledPermissions.push(msg.id);
+            }
+          }
+        },
+      };
+      child.kill = () => {
+        child.killed = true;
+        child.exitCode = 0;
+        child.emit('exit', 0, null);
+      };
+      return child;
+    };
+
+    assert.deepEqual(normalizeAcpUsage({ inputTokens: 10, outputTokens: 5, cachedReadTokens: 2, thoughtTokens: 3, totalTokens: 15 }), {
+      input_tokens: 10,
+      output_tokens: 5,
+      cache_read_tokens: 2,
+      thinking_tokens: 3,
+      total_tokens: 15,
+    });
+
+    const client = new AgyAcpClient({ dataDir: tmp, binary: 'fake-agy', spawnFn: fakeSpawn });
+    const cfg = loadConfig(tmp);
+    const [rA, rB] = await Promise.all([
+      client.call({ config: cfg, instructions: 'JSON only', payload: { original_goal: 'ALPHA' }, timeoutMs: 5000 }),
+      client.call({ config: cfg, instructions: 'JSON only', payload: { original_goal: 'BETA' }, timeoutMs: 5000 }),
+    ]);
+
+    assert.equal(rA.transport, 'acp');
+    assert.equal(rA.result.title, 'Alpha｜任务一');
+    assert.equal(rB.result.title, 'Beta｜任务二');
+    assert.equal(rA.usage.total_tokens, 1250);
+    assert.equal(rA.usage.thinking_tokens, 12);
+    assert.deepEqual(cancelledPermissions, [999]);
+    // sess-1 (warmup) + sess-2 + sess-3 all closed
+    assert.equal(closedSessions.length, 3);
+    assert.equal(client.isReady(), true);
+
+    await client.close();
+    assert.equal(client.isReady(), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

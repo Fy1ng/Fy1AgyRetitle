@@ -50,8 +50,8 @@ metadata:
 - **切换命名模型后端**：
   - 切到 OpenAI 兼容 API（如 DeepSeek / 本地 Ollama，1~2s 极速）：
     `node "<入口>" configure --provider openai --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY --model deepseek-chat`
-  - 切回 `agy` CLI（默认 `gemini-4-hydrogen-low`）：
-    `node "<入口>" configure --provider agy --model gemini-4-hydrogen-low`
+  - 切回 `agy` CLI（默认 `gemini-4-hydrogen-low`，Sidecar 与批量任务默认启用常驻温热 `acp` 提速并自动降级 `agy -p`）：
+    `node "<入口>" configure --provider agy --model gemini-4-hydrogen-low --agy-transport auto`
 - **查看用量统计**：
   `node "<入口>" usage`
 

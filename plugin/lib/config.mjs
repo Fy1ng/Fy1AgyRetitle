@@ -10,6 +10,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   agy: {
     model: 'gemini-4-hydrogen-low',
     bin: null,
+    transport: 'auto', // 'auto' (warm ACP with agy -p fallback) | 'acp' | 'print'
   },
   openai: {
     baseUrl: 'https://api.openai.com/v1',
@@ -103,6 +104,9 @@ export function validateConfig(cfg) {
   }
   if (!cfg.agy?.model || typeof cfg.agy.model !== 'string') {
     throw new Error('config.agy.model must be a non-empty string');
+  }
+  if (!['auto', 'acp', 'print'].includes(cfg.agy?.transport || 'auto')) {
+    throw new Error(`Unsupported agy.transport: ${cfg.agy?.transport}`);
   }
   return cfg;
 }

@@ -115,7 +115,7 @@ export async function processConversation({
   const waitMs = early ? 0 : (fromHook ? (config.timeoutSeconds * 2 + 15) * 1000 : 0);
 
   const locked = await withFileLock(lockPath, async () => {
-    if (fromHook && !early) await sleep(1000);
+    if (fromHook && !early) await sleep(300);
 
     const stateFile = threadStatePath(dataDir, cid);
     const state = readJsonFile(stateFile, {});
@@ -131,8 +131,8 @@ export async function processConversation({
       return { status: 'workspace_ignored', conversation_id: cid, cwd: conv.cwd };
     }
 
-    if (fromHook && !early && !conv.name && (conv.turns || []).length <= 1) {
-      await sleep(1200);
+    if (fromHook && !early && (!conv.turns || conv.turns.length === 0)) {
+      await sleep(700);
       conv = await backend.read(cid, { transcriptPath, workspacePaths, cwd });
     }
 
