@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.3';
+  const VERSION = '0.6.4';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -129,6 +129,8 @@
   let activeMenuRow = null;
   let activeMenuAnchor = null;
   let suppressAnchorClick = null;
+  let nativeMenuGuardObs = null;
+  let dismissingNativeMenu = false;
   let activeRenamePop = null;
   let activeTooltipEl = null;
   let tooltipTargetEl = null;
@@ -802,6 +804,63 @@
     }
   }
 
+  function hasOpenNativeMenu() {
+    if (!hasDom()) return false;
+    return Boolean(document.querySelector(`[role="menu"]:not(.${MENU_CLASS})`));
+  }
+
+  function hasAnyOpenMenu() {
+    return Boolean(activeMenu || hasOpenNativeMenu());
+  }
+
+  function dismissNativeMenus() {
+    if (!hasDom() || !hasOpenNativeMenu()) return;
+    dismissingNativeMenu = true;
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true,
+      }));
+    } catch {} finally {
+      dismissingNativeMenu = false;
+    }
+  }
+
+  function stopNativeMenuGuard() {
+    if (nativeMenuGuardObs) {
+      try { nativeMenuGuardObs.disconnect(); } catch {}
+      nativeMenuGuardObs = null;
+    }
+  }
+
+  function startNativeMenuGuard() {
+    stopNativeMenuGuard();
+    if (disposed || !hasDom() || !document.body || typeof MutationObserver !== 'function') return;
+    nativeMenuGuardObs = new MutationObserver(mutations => {
+      if (!activeMenu) {
+        stopNativeMenuGuard();
+        return;
+      }
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (
+            (node.getAttribute?.('role') === 'menu' && !node.classList?.contains?.(MENU_CLASS)) ||
+            node.querySelector?.(`[role="menu"]:not(.${MENU_CLASS})`)
+          ) {
+            closeMenu();
+            return;
+          }
+        }
+      }
+    });
+    nativeMenuGuardObs.observe(document.body, { childList: true, subtree: true });
+  }
+
   function closeSubmenu() {
     if (activeSubmenu) {
       try { activeSubmenu.remove(); } catch {}
@@ -815,6 +874,7 @@
   }
 
   function closeMenu() {
+    stopNativeMenuGuard();
     closeSubmenu();
     activeMenuAnchor = null;
     if (activeMenuRow) {
@@ -861,7 +921,7 @@
   }
 
   function showTooltipForRow(rowEl) {
-    if (disposed || !hasDom() || !rowEl || !rowEl.isConnected || activeMenu || activeRenamePop) return;
+    if (disposed || !hasDom() || !rowEl || !rowEl.isConnected || hasAnyOpenMenu() || activeRenamePop) return;
     const cid = rowEl.getAttribute('data-conversation-id') || '';
     if (!cid) {
       hideTooltip(false);
@@ -1185,6 +1245,7 @@
   }
 
   function openRenamePopover(anchorOrPoint, cid, currentRawTitle) {
+    dismissNativeMenus();
     closeMenu();
     closeRenamePop();
     hideTooltip(false);
@@ -1405,6 +1466,7 @@
       activeMenuRow = ownerRow;
       ownerRow.setAttribute('data-menu-open', '1');
     }
+    startNativeMenuGuard();
     requestAnimationFrame(() => {
       if (activeMenu === menu) menu.removeAttribute('data-starting-style');
     });
@@ -1544,6 +1606,7 @@
    * Strictly mirrors native items with zero extra plugin entries.
    */
   function openConversationMenu(anchorOrPoint, cid, meta, ownerRow = null) {
+    dismissNativeMenus();
     closeMenu();
     closeRenamePop();
     hideTooltip(false);
@@ -1656,6 +1719,7 @@
    * Plugin attention-pill right-click menu (only opened from .fy1-rt-att status pills).
    */
   function openStateMenu(anchorOrPoint, cid, currentText, currentState, extra = {}) {
+    dismissNativeMenus();
     closeMenu();
     closeRenamePop();
     hideTooltip(false);
@@ -1706,6 +1770,7 @@
   }
 
   function openIgnoredProjectsMenu(anchorEl) {
+    dismissNativeMenus();
     closeMenu();
     closeRenamePop();
     hideTooltip(false);
@@ -1749,6 +1814,7 @@
       suppressAnchorClick = null;
     }
     if (e.target?.closest?.(`.${ATT_CLASS}`) || e.target?.closest?.('.fy1-rt-row-btn')) {
+      if (e.type === 'pointerdown') dismissNativeMenus();
       swallowEvent(e);
     }
   }
@@ -1811,6 +1877,10 @@
   }
 
   function onWindowContextMenuCapture(e) {
+    const inOwnMenu = Boolean(activeMenu?.contains?.(e.target) || activeSubmenu?.contains?.(e.target));
+    if (activeMenu && !inOwnMenu) closeMenu();
+    if (activeRenamePop && !activeRenamePop.contains(e.target)) closeRenamePop();
+
     const pill = e.target?.closest?.(`.${ATT_CLASS}`);
     if (pill) {
       // Runs on window capture phase BEFORE React #root's onContextMenuCapture on native sidebar rows!
@@ -1848,7 +1918,10 @@
   }
 
   function onGlobalPointerOver(e) {
-    if (activeMenu || activeRenamePop) return;
+    if (hasAnyOpenMenu() || activeRenamePop) {
+      if (activeTooltipEl || tooltipTimer) hideTooltip(false);
+      return;
+    }
     const tgt = e.target;
     if (tgt?.closest?.(`.${ATT_CLASS}`) || tgt?.closest?.('.fy1-rt-inbox-hover-actions')) {
       hideTooltip(false);
@@ -1874,7 +1947,7 @@
   }
 
   function onGlobalKeyDown(e) {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !dismissingNativeMenu) {
       closeMenu();
       closeRenamePop();
       hideTooltip(false);
