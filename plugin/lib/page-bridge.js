@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.1';
+  const VERSION = '0.6.2';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -39,6 +39,7 @@
     cloud: 'M260-180q-82.92,0-141.46-57.61T60-378.15q0-73.38 47-130.54t119.92-67.61Q246.15-666 317.12-723T480-780q108.54,0 184.27,75.73T740-520v20h12.31q63.23,4.92 105.46,50.85T900-340q0,66.92-46.54,113.46T740-180H260Zm0-60H740q42,0 71-29t29-71t-29-71t-71-29H680v-80q0-83-58.5-141.5T480-720T338.5-661.5T280-520H260q-58,0-99,41t-41,99t41,99t99,41ZM480-480Z',
     schedule: 'M618.92-298.92l42.15-42.15L510-492.16V-680H450v212.15L618.92-298.92ZM480.07-100q-78.84,0-148.2-29.92T211.18-211.13T129.93-331.76T100-479.93t29.92-148.2t81.21-120.68t120.63-81.25T479.93-860t148.2,29.92t120.68,81.21t81.25,120.63T860-480.07t-29.92,148.2T748.87-211.18T628.24-129.93T480.07-100ZM480-480Zm0,320q133,0 226.5-93.5T800-480T706.5-706.5T480-800T253.5-706.5T160-480t93.5,226.5T480-160Z',
     chevron_right: 'M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z',
+    splitscreen_vertical_add: 'M760-760h-0.62q-73.62,0-122.96,0t-49.35,0t0.92,0t2.15,0h-2.46q0,0 3.46,0t8.85,0H747.69q5.39,0 8.85,0t3.46,0ZM527.69-747.69q0-30.31 21-51.31T600-820H747.69Q778-820 799-799t21,51.31v375.38q-8.08,0-16.15,0t-16.15,0q-7.54,0-14.46,0t-13.23,0V-747.69q0-5.39-3.46-8.85T747.69-760H600q-5.39,0-8.85,3.46t-3.46,8.85v604.61q-25.69-3.08-42.85-22.73t-17.15-46.5V-747.69ZM212.31-140Q182-140 161-161t-21-51.31V-747.69Q140-778 161-799t51.31-21H360.38q30.31,0 51.31,21t21,51.31v535.38q0,30.31-21,51.31t-51.31,21H212.31ZM372.69-747.69q0-5.39-3.46-8.85T360.38-760H212.31q-5.39,0-8.85,3.46T200-747.69v535.38q0,5.39 3.46,8.85t8.85,3.46H360.38q5.39,0 8.85-3.46t3.46-8.85V-747.69Zm0-12.31q0,0-3.46,0t-8.85,0H212.31q-5.39,0-8.85,0T200-760t3.46,0t8.85,0H360.38q5.39,0 8.85,0t3.46,0ZM760-55.39V-140H675.38v-60H760v-84.62h60V-200h84.62v60H820v84.62H760Z',
     visibility_off: 'M630.92-441.08L586-486q9-49.69-28.35-89.35T466-606l-44.92-44.92q13.54-6.08 27.77-9.12T480-663.08q68.08,0 115.58,47.5T643.08-500q0,16.92-3.04,31.54t-9.12,27.38ZM758.15-316.62L714-358q38-29 67.5-63.5T832-500Q782-601 688.5-660.5T480-720q-29,0-57,4t-55,12l-46.61-46.61q37.92-15.08 77.46-22.23T480-780q140.61,0 253.61,77.54T898.46-500q-22.23,53.61-57.42,100.08t-82.88,83.31ZM790.46-85.23L628.62-245.85q-30.77,11.38-68.19,18.62T480-220q-141,0-253.61-77.54T61.54-500q22.15-53 57.23-98.88T196-678.46l-110.77-112l42.15-42.15L832.61-127.39L790.46-85.23ZM238.16-636.31q-31.69,25.23-61.65,60.65T128-500q50,101 143.5,160.5T480-280q27.31,0 54.39-4.62t45.92-9.54L529.69-346q-10.23,4.15-23.69,6.62t-26,2.46q-68.08,0-115.58-47.5T316.92-500q0-12.15 2.46-25.42T326-549.69l-87.85-86.62ZM541-531ZM409.23-465.23Z',
     visibility: 'M595.58-384.51q47.5-47.59 47.5-115.58T595.49-615.58t-115.58-47.5T364.42-615.49t-47.5,115.58t47.59,115.49t115.58,47.5t115.49-47.59ZM403.5-423.5Q372-455 372-500t31.5-76.5T480-608t76.5,31.5T588-500t-31.5,76.5T480-392t-76.5-31.5ZM228.62-296.12Q115.16-372.23 61.54-500q53.62-127.77 167.02-203.88T479.95-780t251.44,76.11T898.46-500Q844.84-372.23 731.44-296.12T480.05-220T228.62-296.12ZM480-500ZM687.5-339.5Q782-399 832-500Q782-601 687.5-660.5T480-720T272.5-660.5T128-500q50,101 144.5,160.5T480-280t207.5-59.5Z',
   };
@@ -124,7 +125,10 @@
   let rafId = 0;
   let disposed = false;
   let activeMenu = null;
+  let activeSubmenu = null;
   let activeMenuRow = null;
+  let activeMenuAnchor = null;
+  let suppressAnchorClick = null;
   let activeRenamePop = null;
   let activeTooltipEl = null;
   let tooltipTargetEl = null;
@@ -354,6 +358,10 @@
       .${MENU_CLASS}-item[data-danger="1"]:hover {
         background: ${dangerBg} !important;
         color: var(--error, ${dangerColor}) !important;
+      }
+      .${MENU_CLASS}-item[data-sub-open="1"] {
+        background: var(--secondary, ${menuHover});
+        color: var(--foreground, inherit);
       }
       .${MENU_CLASS}-item[data-armed="1"] {
         background: ${dangerBg} !important;
@@ -794,7 +802,21 @@
     }
   }
 
+  function closeSubmenu() {
+    if (activeSubmenu) {
+      try { activeSubmenu.remove(); } catch {}
+      activeSubmenu = null;
+    }
+    if (activeMenu) {
+      for (const el of activeMenu.querySelectorAll('[data-sub-open="1"]')) {
+        el.removeAttribute('data-sub-open');
+      }
+    }
+  }
+
   function closeMenu() {
+    closeSubmenu();
+    activeMenuAnchor = null;
     if (activeMenuRow) {
       try { activeMenuRow.removeAttribute('data-menu-open'); } catch {}
       activeMenuRow = null;
@@ -1244,10 +1266,57 @@
     });
   }
 
-  function copyTitleToClipboard(rawTitle) {
-    const clean = leadingPrefixes(rawTitle).cleanBody || leadingPrefixes(rawTitle).restWithoutAttention || String(rawTitle || '').trim();
-    if (!clean) return;
-    try { void navigator.clipboard?.writeText?.(clean); } catch {}
+  function copyTextToClipboard(text) {
+    const val = String(text || '').trim();
+    if (!val) return;
+    try { void navigator.clipboard?.writeText?.(val); } catch {}
+  }
+
+  function getSplitPaneInfo(cid) {
+    const layout = getStore()?.getState?.()?.multiConvoLayout;
+    const root = layout?.rootNode;
+    const focusedPaneId = layout?.focusedPaneId || 'pane-1';
+    let paneCount = 0;
+    let foundPaneId = '';
+    const walk = node => {
+      if (!node) return;
+      if (node.type === 'pane') {
+        paneCount++;
+        if (node.cascadeId === cid && !foundPaneId) foundPaneId = node.id;
+      } else if (Array.isArray(node.children)) {
+        for (const ch of node.children) walk(ch);
+      }
+    };
+    walk(root);
+    return { paneId: foundPaneId, paneCount, focusedPaneId };
+  }
+
+  function dispatchSplitPane(targetPaneId, cascadeId, direction) {
+    const store = getStore();
+    if (!store?.dispatch) return false;
+    try {
+      store.dispatch({
+        type: 'multiConvoLayout/splitPane',
+        payload: { targetPaneId, cascadeId, direction },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function dispatchClosePane(paneId) {
+    const store = getStore();
+    if (!store?.dispatch || !paneId) return false;
+    try {
+      store.dispatch({
+        type: 'multiConvoLayout/closePane',
+        payload: paneId,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function buildConversationMenuMeta(cid, fallbackTitle = '') {
@@ -1287,6 +1356,7 @@
       attention: lead.attention,
       isPinned: Boolean(s?.annotations?.pinned),
       isCloud: Boolean(s?.cloud),
+      isCurrent,
       isRunning,
       isUnread,
       modMs,
@@ -1298,13 +1368,22 @@
     };
   }
 
+  function createMenuPopupEl(minWidthClass = 'min-w-[180px]') {
+    const menu = document.createElement('div');
+    menu.className = `${MENU_CLASS} agy-overlay surface-glass bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring ${minWidthClass} p-1 flex flex-col gap-px scrollbar-none animate-slideIn`;
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('data-starting-style', '');
+    return menu;
+  }
+
   function positionMenu(menu, anchorOrPoint, ownerRow = null) {
     document.body.appendChild(menu);
     const mw = menu.offsetWidth || 180;
     const mh = menu.offsetHeight || 160;
     let left;
     let top;
-    if (anchorOrPoint && typeof anchorOrPoint.getBoundingClientRect === 'function') {
+    const isElAnchor = Boolean(anchorOrPoint && typeof anchorOrPoint.getBoundingClientRect === 'function');
+    if (isElAnchor) {
       const rect = anchorOrPoint.getBoundingClientRect();
       left = Math.min(Math.max(6, rect.left), Math.max(6, window.innerWidth - mw - 6));
       top = rect.bottom + mh + 6 <= window.innerHeight
@@ -1321,6 +1400,7 @@
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     activeMenu = menu;
+    activeMenuAnchor = isElAnchor ? anchorOrPoint : null;
     if (ownerRow && ownerRow.isConnected) {
       activeMenuRow = ownerRow;
       ownerRow.setAttribute('data-menu-open', '1');
@@ -1330,16 +1410,19 @@
     });
   }
 
-  function createMenuItem({ label, iconName = '', dotColor = '', checked = false, danger = false, keepOpen = false, onClick }) {
+  function createMenuItem({ label, iconName = '', dotColor = '', accelerator = '', checked = false, danger = false, keepOpen = false, onClick }) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `${MENU_CLASS}-item agy-overlay-item w-full px-2 py-1 text-left text-compact cursor-pointer outline-none no-focus-ring transition-colors select-none flex items-center gap-1.5 rounded-md ${
-      danger ? 'text-destructive hover:bg-destructive/10 hover:text-destructive' : 'hover:bg-secondary hover:text-foreground'
+    const hasLeadingIcon = Boolean(iconName);
+    btn.className = `${MENU_CLASS}-item agy-overlay-item group w-full ${hasLeadingIcon ? 'pl-1.5' : 'pl-2'} pr-2 py-1 text-left text-compact cursor-pointer outline-none no-focus-ring transition-colors select-none flex items-center gap-1.5 rounded-md ${
+      danger
+        ? 'text-destructive hover:bg-destructive/10 hover:text-destructive'
+        : 'text-secondary-foreground hover:bg-secondary hover:text-foreground'
     }`;
     if (danger) btn.setAttribute('data-danger', '1');
     if (iconName) {
       const ico = document.createElement('span');
-      ico.className = 'shrink-0 flex items-center';
+      ico.className = 'shrink-0 flex items-center text-secondary-foreground';
       ico.innerHTML = nativeIconSvg(iconName, 16);
       btn.appendChild(ico);
     } else if (dotColor) {
@@ -1352,12 +1435,26 @@
     text.className = 'truncate';
     text.textContent = label;
     btn.appendChild(text);
-    if (checked) {
-      const chk = document.createElement('span');
-      chk.className = 'ml-auto flex shrink-0 items-center pl-4';
-      chk.innerHTML = nativeIconSvg('check', 14);
-      btn.appendChild(chk);
+    if (accelerator || checked) {
+      const trail = document.createElement('span');
+      trail.className = 'ml-auto flex shrink-0 items-center gap-2 pl-4';
+      if (accelerator) {
+        const acc = document.createElement('span');
+        acc.className = 'text-sm text-muted-foreground';
+        acc.textContent = accelerator;
+        trail.appendChild(acc);
+      }
+      if (checked) {
+        const chk = document.createElement('span');
+        chk.className = 'shrink-0 flex items-center';
+        chk.innerHTML = nativeIconSvg('check', 14);
+        trail.appendChild(chk);
+      }
+      btn.appendChild(trail);
     }
+    btn.addEventListener('pointerenter', () => {
+      if (activeSubmenu && !activeSubmenu.contains(btn)) closeSubmenu();
+    });
     btn.addEventListener('mousedown', e => {
       e.preventDefault();
       e.stopPropagation();
@@ -1371,23 +1468,200 @@
     return btn;
   }
 
+  function createSubmenuItem({ label, iconName = '', subItems = [] }) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `${MENU_CLASS}-item agy-overlay-item group w-full pl-1.5 pr-2 py-1 text-left text-compact cursor-pointer outline-none no-focus-ring transition-colors select-none flex items-center justify-between gap-1.5 rounded-md text-secondary-foreground hover:bg-secondary hover:text-foreground`;
+    btn.setAttribute('aria-haspopup', 'menu');
+
+    const left = document.createElement('span');
+    left.className = 'flex items-center gap-1.5 min-w-0';
+    if (iconName) {
+      const ico = document.createElement('span');
+      ico.className = 'shrink-0 flex items-center text-secondary-foreground';
+      ico.innerHTML = nativeIconSvg(iconName, 16);
+      left.appendChild(ico);
+    }
+    const text = document.createElement('span');
+    text.className = 'truncate';
+    text.textContent = label;
+    left.appendChild(text);
+    btn.appendChild(left);
+
+    const chev = document.createElement('span');
+    chev.className = 'shrink-0 flex items-center text-muted-foreground ml-auto pl-2';
+    chev.innerHTML = nativeIconSvg('chevron_right', 14);
+    btn.appendChild(chev);
+
+    const openSub = () => {
+      if (!activeMenu || !subItems.length) return;
+      closeSubmenu();
+      btn.setAttribute('data-sub-open', '1');
+      const sub = createMenuPopupEl('min-w-[160px]');
+      sub.setAttribute('data-side', 'right');
+      for (const spec of subItems) {
+        if (spec.type === 'separator') addMenuSep(sub);
+        else sub.appendChild(createMenuItem(spec));
+      }
+      document.body.appendChild(sub);
+      const pr = btn.getBoundingClientRect();
+      const sw = sub.offsetWidth || 160;
+      const sh = sub.offsetHeight || 80;
+      const rightLeft = pr.right + 4;
+      const leftPos = rightLeft + sw + 6 <= window.innerWidth
+        ? rightLeft
+        : Math.max(6, pr.left - sw - 4);
+      const topPos = Math.min(Math.max(6, pr.top - 4), Math.max(6, window.innerHeight - sh - 6));
+      sub.style.left = `${leftPos}px`;
+      sub.style.top = `${topPos}px`;
+      activeSubmenu = sub;
+      requestAnimationFrame(() => {
+        if (activeSubmenu === sub) sub.removeAttribute('data-starting-style');
+      });
+    };
+
+    btn.addEventListener('pointerenter', openSub);
+    btn.addEventListener('mousedown', e => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      openSub();
+    });
+    return btn;
+  }
+
   function addMenuSep(menu) {
     const sep = document.createElement('div');
-    sep.className = 'h-px my-1 bg-border -mx-1';
+    sep.className = 'h-px bg-border my-1 -mx-1';
     menu.appendChild(sep);
   }
 
+  /**
+   * 1:1 native Antigravity sidebar conversation menu (right-click row or ⋮ button).
+   * Strictly mirrors native items with zero extra plugin entries.
+   */
+  function openConversationMenu(anchorOrPoint, cid, meta, ownerRow = null) {
+    closeMenu();
+    closeRenamePop();
+    hideTooltip(false);
+    ensureStyle();
+
+    const menu = createMenuPopupEl('min-w-[180px]');
+    const cleanTitle = leadingPrefixes(meta.rawTitle).cleanBody
+      || leadingPrefixes(meta.rawTitle).restWithoutAttention
+      || String(meta.rawTitle || '').trim();
+
+    menu.appendChild(createMenuItem({
+      label: '重命名',
+      iconName: 'edit',
+      onClick: () => { openRenamePopover(anchorOrPoint, cid, meta.rawTitle); },
+    }));
+    menu.appendChild(createMenuItem({
+      label: meta.isPinned ? '取消置顶' : '置顶',
+      iconName: meta.isPinned ? 'keep_off' : 'keep',
+      accelerator: meta.isCurrent ? 'Alt+Shift+P' : '',
+      onClick: () => { void toggleConversationPinned(cid, !meta.isPinned); },
+    }));
+    menu.appendChild(createMenuItem({
+      label: meta.isUnread ? '标为已读' : '标为未读',
+      iconName: meta.isUnread ? 'mark_chat_read' : 'mark_chat_unread',
+      onClick: () => {
+        if (meta.isUnread) void markConversationsRead({ cid, modMs: meta.modMs || 0 });
+        else void markConversationUnread(cid);
+      },
+    }));
+
+    addMenuSep(menu);
+
+    // 复制 > (1:1 native ped submenu)
+    const copySub = [];
+    if (cleanTitle) {
+      copySub.push({ label: '会话名称', onClick: () => { copyTextToClipboard(cleanTitle); } });
+    }
+    copySub.push({ label: '会话 ID', onClick: () => { copyTextToClipboard(cid); } });
+    if (meta.projectName) {
+      copySub.push({ label: '项目名称', onClick: () => { copyTextToClipboard(meta.projectName); } });
+    }
+    menu.appendChild(createSubmenuItem({
+      label: '复制',
+      iconName: 'content_copy',
+      subItems: copySub,
+    }));
+
+    // 分支会话
+    menu.appendChild(createMenuItem({
+      label: '分支会话',
+      iconName: 'fork_left',
+      onClick: () => { void forkConversationAction(cid, meta.projectId || ''); },
+    }));
+
+    // 拆分视图 > (1:1 native oed submenu)
+    const splitInfo = getSplitPaneInfo(cid);
+    const splitSub = splitInfo.paneId
+      ? [
+          { label: '向右拆分', onClick: () => { dispatchSplitPane(splitInfo.paneId, '_new', 'horizontal'); } },
+          { label: '向下拆分', onClick: () => { dispatchSplitPane(splitInfo.paneId, '_new', 'vertical'); } },
+          ...(splitInfo.paneCount > 1 ? [{ label: '移出拆分视图', onClick: () => { dispatchClosePane(splitInfo.paneId); } }] : []),
+        ]
+      : [
+          { label: '向右拆分', onClick: () => { dispatchSplitPane(splitInfo.focusedPaneId, cid, 'horizontal'); } },
+          { label: '向下拆分', onClick: () => { dispatchSplitPane(splitInfo.focusedPaneId, cid, 'vertical'); } },
+        ];
+    menu.appendChild(createSubmenuItem({
+      label: '拆分视图',
+      iconName: 'splitscreen_vertical_add',
+      subItems: splitSub,
+    }));
+
+    addMenuSep(menu);
+
+    if (meta.isRunning) {
+      menu.appendChild(createMenuItem({
+        label: '停止',
+        iconName: 'stop_circle',
+        onClick: () => { void stopConversation(cid); },
+      }));
+    }
+    menu.appendChild(createMenuItem({
+      label: '归档',
+      iconName: 'archive',
+      accelerator: meta.isCurrent ? 'Ctrl+Alt+A' : '',
+      onClick: () => { void archiveConversation(cid); },
+    }));
+
+    let deleteArmed = false;
+    menu.appendChild(createMenuItem({
+      label: '删除',
+      iconName: 'delete',
+      keepOpen: true,
+      onClick: (btn, labelEl) => {
+        if (!deleteArmed) {
+          deleteArmed = true;
+          btn.setAttribute('data-armed', '1');
+          labelEl.textContent = '确认删除？';
+          return;
+        }
+        closeMenu();
+        void deleteConversationAction(cid);
+      },
+    }));
+
+    positionMenu(menu, anchorOrPoint, ownerRow);
+  }
+
+  /**
+   * Plugin attention-pill right-click menu (only opened from .fy1-rt-att status pills).
+   */
   function openStateMenu(anchorOrPoint, cid, currentText, currentState, extra = {}) {
     closeMenu();
     closeRenamePop();
     hideTooltip(false);
     ensureStyle();
 
-    // 1:1 native Antigravity DK context-menu-popup container
-    const menu = document.createElement('div');
-    menu.className = `${MENU_CLASS} agy-overlay bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring min-w-[180px] p-1 flex flex-col gap-px scrollbar-none animate-slideIn`;
-    menu.setAttribute('role', 'menu');
-    menu.setAttribute('data-starting-style', '');
+    const menu = createMenuPopupEl('min-w-[160px]');
 
     const choices = [
       { id: 'done', label: '已完成', dot: '#22C55E' },
@@ -1409,70 +1683,7 @@
       }));
     }
 
-    if (extra.showConvActions) {
-      addMenuSep(menu);
-      menu.appendChild(createMenuItem({
-        label: '重命名',
-        iconName: 'edit',
-        onClick: () => { openRenamePopover(anchorOrPoint, cid, currentText); },
-      }));
-      menu.appendChild(createMenuItem({
-        label: extra.isPinned ? '取消置顶' : '置顶会话',
-        iconName: extra.isPinned ? 'keep_off' : 'keep',
-        onClick: () => { void toggleConversationPinned(cid, !extra.isPinned); },
-      }));
-      menu.appendChild(createMenuItem({
-        label: extra.isUnread ? '标为已读' : '标为未读',
-        iconName: extra.isUnread ? 'mark_chat_read' : 'mark_chat_unread',
-        onClick: () => {
-          if (extra.isUnread) void markConversationsRead({ cid, modMs: extra.modMs || 0 });
-          else void markConversationUnread(cid);
-        },
-      }));
-      addMenuSep(menu);
-      menu.appendChild(createMenuItem({
-        label: '复制标题',
-        iconName: 'content_copy',
-        onClick: () => { copyTitleToClipboard(currentText); },
-      }));
-      menu.appendChild(createMenuItem({
-        label: '分支会话',
-        iconName: 'fork_left',
-        onClick: () => { void forkConversationAction(cid, extra.projectId || ''); },
-      }));
-      addMenuSep(menu);
-      if (extra.isRunning) {
-        menu.appendChild(createMenuItem({
-          label: '停止会话',
-          iconName: 'stop_circle',
-          danger: true,
-          onClick: () => { void stopConversation(cid); },
-        }));
-      }
-      menu.appendChild(createMenuItem({
-        label: '归档会话',
-        iconName: 'archive',
-        onClick: () => { void archiveConversation(cid); },
-      }));
-
-      let deleteArmed = false;
-      menu.appendChild(createMenuItem({
-        label: '删除会话',
-        iconName: 'delete',
-        danger: true,
-        keepOpen: true,
-        onClick: (btn, labelEl) => {
-          if (!deleteArmed) {
-            deleteArmed = true;
-            btn.setAttribute('data-armed', '1');
-            labelEl.textContent = '确认永久删除？';
-            return;
-          }
-          closeMenu();
-          void deleteConversationAction(cid);
-        },
-      }));
-    } else if (extra.isUnread) {
+    if (extra.isUnread) {
       addMenuSep(menu);
       menu.appendChild(createMenuItem({
         label: '标为已读',
@@ -1501,10 +1712,7 @@
     ensureStyle();
     const list = Array.isArray(state.sidebarInbox?.ignoredProjects) ? state.sidebarInbox.ignoredProjects : [];
     if (!list.length) return;
-    const menu = document.createElement('div');
-    menu.className = `${MENU_CLASS} agy-overlay bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring min-w-[180px] p-1 flex flex-col gap-px scrollbar-none animate-slideIn`;
-    menu.setAttribute('role', 'menu');
-    menu.setAttribute('data-starting-style', '');
+    const menu = createMenuPopupEl('min-w-[180px]');
     for (const proj of list) {
       menu.appendChild(createMenuItem({
         label: `恢复「${proj}」`,
@@ -1529,8 +1737,16 @@
   function onWindowPointerCapture(e) {
     if (e.type === 'pointerdown') {
       hideTooltip(false);
-      if (activeMenu && !activeMenu.contains(e.target)) closeMenu();
+      const inMenu = Boolean(activeMenu?.contains?.(e.target) || activeSubmenu?.contains?.(e.target));
+      if (activeMenu && !inMenu) {
+        if (activeMenuAnchor && activeMenuAnchor.contains(e.target)) {
+          suppressAnchorClick = activeMenuAnchor;
+        }
+        closeMenu();
+      }
       if (activeRenamePop && !activeRenamePop.contains(e.target)) closeRenamePop();
+    } else if (e.type === 'mouseup' && suppressAnchorClick && !suppressAnchorClick.contains(e.target)) {
+      suppressAnchorClick = null;
     }
     if (e.target?.closest?.(`.${ATT_CLASS}`) || e.target?.closest?.('.fy1-rt-row-btn')) {
       swallowEvent(e);
@@ -1545,6 +1761,19 @@
       const cid = rowBtn.getAttribute('data-fy1-cid') || '';
       const act = rowBtn.getAttribute('data-fy1-act') || '';
       if (!cid || !act) return;
+      if (act === 'more') {
+        if (suppressAnchorClick === rowBtn) {
+          suppressAnchorClick = null;
+          return;
+        }
+        suppressAnchorClick = null;
+        const meta = buildConversationMenuMeta(cid, '');
+        if (!meta.rawTitle) return;
+        const ownerRow = rowBtn.closest('[data-testid="fy1-retitle-pending-item"]');
+        openConversationMenu(rowBtn, cid, meta, ownerRow);
+        return;
+      }
+      suppressAnchorClick = null;
       const meta = buildConversationMenuMeta(cid, '');
       if (act === 'archive') {
         closeMenu();
@@ -1555,20 +1784,6 @@
       } else if (act === 'pin') {
         closeMenu();
         void toggleConversationPinned(cid, !meta.isPinned);
-      } else if (act === 'more') {
-        const ownerRow = rowBtn.closest('[data-testid="fy1-retitle-pending-item"]');
-        openStateMenu(rowBtn, cid, meta.rawTitle, meta.attention, {
-          isUnread: meta.isUnread,
-          modMs: meta.modMs,
-          projectId: meta.projectId,
-          projectKey: meta.projectKey,
-          projectLabel: meta.projectLabel,
-          isProjectIgnored: meta.isProjectIgnored,
-          showConvActions: true,
-          isPinned: meta.isPinned,
-          isRunning: meta.isRunning,
-          ownerRow,
-        });
       }
       return;
     }
@@ -1576,6 +1791,7 @@
     const pill = e.target?.closest?.(`.${ATT_CLASS}`);
     if (!pill) return;
     swallowEvent(e);
+    suppressAnchorClick = null;
     closeMenu();
     hideTooltip(false);
     const cid = pill.getAttribute('data-fy1-cid') || '';
@@ -1603,17 +1819,12 @@
       if (!cid) return;
       const meta = buildConversationMenuMeta(cid, fallbackTitleForPill(pill));
       if (!meta.rawTitle) return;
-      const inManagedGroup = Boolean(pill.closest?.('[data-testid="fy1-retitle-pending-item"],[data-testid="agy-sidebar-running-item"]'));
       openStateMenu({ x: e.clientX, y: e.clientY }, cid, meta.rawTitle, meta.attention, {
         isUnread: meta.isUnread,
         modMs: meta.modMs,
-        projectId: meta.projectId,
         projectKey: meta.projectKey,
         projectLabel: meta.projectLabel,
         isProjectIgnored: meta.isProjectIgnored,
-        showConvActions: inManagedGroup,
-        isPinned: meta.isPinned,
-        isRunning: meta.isRunning,
       });
       return;
     }
@@ -1626,18 +1837,7 @@
       const titleEl = customRow.querySelector('.fy1-rt-inbox-title, .pt-run-title');
       const meta = buildConversationMenuMeta(cid, (titleEl?.textContent || '').trim());
       if (!meta.rawTitle) return;
-      openStateMenu({ x: e.clientX, y: e.clientY }, cid, meta.rawTitle, meta.attention, {
-        isUnread: meta.isUnread,
-        modMs: meta.modMs,
-        projectId: meta.projectId,
-        projectKey: meta.projectKey,
-        projectLabel: meta.projectLabel,
-        isProjectIgnored: meta.isProjectIgnored,
-        showConvActions: true,
-        isPinned: meta.isPinned,
-        isRunning: meta.isRunning,
-        ownerRow: customRow,
-      });
+      openConversationMenu({ x: e.clientX, y: e.clientY }, cid, meta, customRow);
     }
   }
 
@@ -2400,6 +2600,11 @@
       ignBtn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
+        if (suppressAnchorClick === ignBtn) {
+          suppressAnchorClick = null;
+          return;
+        }
+        suppressAnchorClick = null;
         openIgnoredProjectsMenu(ignBtn);
       });
       headActions.appendChild(ignBtn);
