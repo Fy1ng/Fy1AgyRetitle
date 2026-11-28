@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   sidebarInbox: {
     enabled: true,
     includeUnread: true,
-    sortMode: 'attention_first', // 'attention_first' | 'recent' | 'status_group'
+    sortMode: 'recent', // 'recent' | 'attention_first' | 'status_group'
     ignoredProjects: [],
     maxHeightPx: 220,
   },

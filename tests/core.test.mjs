@@ -543,6 +543,16 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     assert.equal(res.items.find(x => x.cid === 'c-confirm').isPinned, true);
     assert.equal(res.items.find(x => x.cid === 'c-confirm').isRunning, false);
 
+    // Default sortMode (omitted) sorts purely by recent time (newest first across all kinds)
+    const defaultRes = computeInboxData({
+      summaries,
+      projects,
+      activeId: 'c-current',
+      inboxConfig: { includeUnread: true, ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+    });
+    assert.deepEqual([...defaultRes.items.map(x => x.cid)], ['c-unread', 'c-incomplete', 'c-confirm', 'c-cron-pending']);
+
     // Recent sort puts newest unread first
     const recentRes = computeInboxData({
       summaries,

@@ -66,7 +66,7 @@ function buildOverlayPayload(dataDir, registry) {
     sidebarInbox: {
       enabled: config.sidebarInbox?.enabled !== false,
       includeUnread: config.sidebarInbox?.includeUnread !== false,
-      sortMode: config.sidebarInbox?.sortMode || 'attention_first',
+      sortMode: config.sidebarInbox?.sortMode || 'recent',
       ignoredProjects: Array.isArray(config.sidebarInbox?.ignoredProjects) ? config.sidebarInbox.ignoredProjects : [],
       maxHeightPx: config.sidebarInbox?.maxHeightPx || 220,
     },

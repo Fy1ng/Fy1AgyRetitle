@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.5.3';
+  const VERSION = '0.6.0';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -19,14 +19,40 @@
   const INBOX_PREVIEW_LIMIT = 6;
   const TOOLTIP_DELAY_MS = 300;
   const TOOLTIP_WARM_WINDOW_MS = 200;
+  const SB_HIDE_DELAY_MS = 700;
 
-  // Exact Antigravity native Material Symbols SVGs (16x16, viewBox 0 -960 960 960)
-  const SVG_ARCHIVE = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-256.16L626.15-402.31L584-444.46l-74,74v-178H450v178l-74-74l-42.15,42.15L480-256.16ZM200-643.85v431.54q0,5.39 3.46,8.85t8.85,3.46H747.69q5.39,0 8.85-3.46t3.46-8.85V-643.85H200ZM215.39-140q-29.92,0-52.65-22.73T140-215.39V-679.77q0-12.85 4.12-24.5t12.35-21.5l56.15-67.92q9.85-12.85 24.62-19.58T268.46-820h422.3q16.46,0 31.42,6.73T747-793.69L803.54-725q8.23,9.85 12.35,21.69T820-678.61v463.23q0,29.92-22.73,52.65T744.61-140H215.39Zm0.23-563.84H744l-43.62-51.92q-1.92-1.92-4.42-3.08T690.77-760H268.85q-2.69,0-5.19,1.15t-4.42,3.08l-43.62,51.92Z"/></svg>';
-  const SVG_STOP = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M320-320h320v-320H320v320ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Z"/></svg>';
-  const SVG_PIN = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M620-471.54L691.54-400v60H510v220L480-90l-30-30V-340H268.46v-60L340-471.54V-760H300v-60H660v60H620v288.46ZM354-400H606l-46-46V-760H400v314l-46,46Z"/></svg>';
-  const SVG_PIN_FILLED = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M620-471.54L691.54-400v60H510v220L480-90l-30-30V-340H268.46v-60L340-471.54V-760H300v-60H660v60H620v288.46Z"/></svg>';
-  const SVG_MORE = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-189.23q-24.75,0-42.37-17.62T420-249.23t17.62-42.37T480-309.23t42.37,17.62T540-249.23t-17.62,42.37T480-189.23ZM480-420q-24.75,0-42.37-17.62T420-480t17.62-42.37T480-540t42.37,17.62T540-480t-17.62,42.37T480-420Zm0-230.77q-24.75,0-42.37-17.62T420-710.77t17.62-42.37T480-770.77t42.37,17.62T540-710.77t-17.62,42.37T480-650.77Z"/></svg>';
-  const SVG_FOLDER_SM = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
+  // Exact Antigravity native Material Symbols SVG paths (extracted 1:1 from main.js, viewBox 0 -960 960 960)
+  const NATIVE_ICON_PATHS = {
+    archive: 'M480-256.16L626.15-402.31L584-444.46l-74,74v-178H450v178l-74-74l-42.15,42.15L480-256.16ZM200-643.85v431.54q0,5.39 3.46,8.85t8.85,3.46H747.69q5.39,0 8.85-3.46t3.46-8.85V-643.85H200ZM215.39-140q-29.92,0-52.65-22.73T140-215.39V-679.77q0-12.85 4.12-24.5t12.35-21.5l56.15-67.92q9.85-12.85 24.62-19.58T268.46-820h422.3q16.46,0 31.42,6.73T747-793.69L803.54-725q8.23,9.85 12.35,21.69T820-678.61v463.23q0,29.92-22.73,52.65T744.61-140H215.39Zm0.23-563.84H744l-43.62-51.92q-1.92-1.92-4.42-3.08T690.77-760H268.85q-2.69,0-5.19,1.15t-4.42,3.08l-43.62,51.92ZM480-421.92Z',
+    keep: 'M620-471.54L691.54-400v60H510v220L480-90l-30-30V-340H268.46v-60L340-471.54V-760H300v-60H660v60H620v288.46ZM354-400H606l-46-46V-760H400v314l-46,46Zm126,0Z',
+    keep_off: 'M660-820v60H620v307l-60-60V-760H400v87l-64.31-64.31l-20.31-43H300V-820H660ZM480-90l-30-30V-340H268.46v-60L340-471.54v-62.92l-254.77-256l42.15-42.15L817.23-142.77l-43.38,42.15L534.46-340H510v220L480-90ZM354-400H475.23l-74-73.23L400-446l-46,46ZM480-593ZM401.23-473.23Z',
+    more_vert: 'M480-189.23q-24.75,0-42.37-17.62T420-249.23t17.62-42.37T480-309.23t42.37,17.62T540-249.23t-17.62,42.37T480-189.23ZM480-420q-24.75,0-42.37-17.62T420-480t17.62-42.37T480-540t42.37,17.62T540-480t-17.62,42.37T480-420Zm0-230.77q-24.75,0-42.37-17.62T420-710.77t17.62-42.37T480-770.77t42.37,17.62T540-710.77t-17.62,42.37T480-650.77Z',
+    edit: 'M200-200h50.46L659.92-609.46l-50.46-50.46L200-250.46V-200Zm-60,60V-275.38L667.62-802.77q9.07-8.24 20.04-12.74T710.65-820t23.31,4.27t19.97,13.58l48.85,49.46q9.31,8.69 13.27,20T820-710.07q0,12.07-4.12,23.03T802.77-667L275.38-140H140ZM760.38-710.15l-50.23-50.23l50.23,50.23Zm-126.13,75.9l-24.79-25.67l50.46,50.46l-25.67-24.79Z',
+    mark_chat_read: 'M694-174.23L567.23-302L609-343.77l85,85l170-170L905.77-386L694-174.23ZM100-118.46V-787.69Q100-818 121-839t51.31-21H787.69Q818-860 839-839t21,51.31V-510H800V-787.69q0-4.62-3.85-8.46T787.69-800H172.31q-4.62,0-8.46,3.85T160-787.69v523.08L216-320H490v60H241.54L100-118.46ZM160-320v27.69V-800v480Z',
+    mark_chat_unread: 'M100-118.46V-787.69Q100-818 121-839t51.31-21H574q-3.23,15-3.42,29.81T572.46-800H172.31q-4.62,0-8.46,3.85T160-787.69v523.08L216-320H787.69q4.62,0 8.46-3.85t3.85-8.46V-635.15Q817.23-639 832.04-645T860-660.77v328.46Q860-302 839-281t-51.31,21H241.54L100-118.46Zm60-669.23v455.38q0,5.39 0,8.85t0,3.46v27.69V-787.69q0-5.39 0-8.85t0-3.46q0,9.23 0,10.77t0,1.54Zm522.12,44.81Q650-775 650-820.77t32.12-77.88T760-930.77t77.88,32.12T870-820.77t-32.12,77.88T760-710.77t-77.88-32.12Z',
+    content_copy: 'M362.31-260Q332-260 311-281t-21-51.31V-787.69Q290-818 311-839t51.31-21H697.69Q728-860 749-839t21,51.31v455.38Q770-302 749-281t-51.31,21H362.31Zm0-60H697.69q4.62,0 8.46-3.85t3.85-8.46V-787.69q0-4.62-3.85-8.46T697.69-800H362.31q-4.62,0-8.46,3.85T350-787.69v455.38q0,4.62 3.85,8.46t8.46,3.85Zm-140,200Q192-120 171-141t-21-51.31V-677.69q0-12.77 8.62-21.38T180-707.69t21.38,8.62T210-677.69v485.38q0,4.62 3.85,8.46t8.46,3.85H587.69q12.77,0 21.38,8.62T617.69-150t-8.62,21.38T587.69-120H222.31ZM350-320q0,0 0-3.85t0-8.46V-787.69q0-4.62 0-8.46t0-3.85t0,3.85t0,8.46v455.38q0,4.62 0,8.46t0,3.85Z',
+    fork_left: 'M530-140V-290.77q-18.77-68.62-66-101.81T360.85-425.77q-16.39,0-33.15,1.88t-32.77,4.65l73.39,74l-42.15,42.15L180-449.23L326.15-595.38l42.15,42.15l-73.39,74q14.77-2.77 30.54-4.15t32.92-1.38q49.39,0 93.96,18.69T530-407.54V-704.69l-74,74l-42.15-42.77L560-819.61L706.15-673.46L664-631.31l-74-73.39V-140H530Z',
+    stop_circle: 'M330-330H630V-630H330v300ZM480.07-100q-78.84,0-148.2-29.92T211.18-211.13T129.93-331.76T100-479.93t29.92-148.2t81.21-120.68t120.63-81.25T479.93-860t148.2,29.92t120.68,81.21t81.25,120.63T860-480.07t-29.92,148.2T748.87-211.18T628.24-129.93T480.07-100ZM480-160q134,0 227-93t93-227T707-707T480-800T253-707T160-480t93,227t227,93Zm0-320Z',
+    delete: 'M292.31-140q-29.92,0-51.11-21.19T220-212.31V-720H180v-60H360v-35.38H600V-780H780v60H740v507.69Q740-182 719-161t-51.31,21H292.31ZM680-720H280v507.69q0,5.39 3.46,8.85t8.85,3.46H667.69q4.62,0 8.46-3.85t3.85-8.46V-720ZM376.16-280h60V-640h-60v360Zm147.69,0h60V-640h-60v360ZM280-720v507.69q0,5.39 0,8.85t0,3.46t0-3.46t0-8.85V-720Z',
+    check: 'M382-339.38L727.54-684.92q8.92-8.92 20.88-9.12t21.27,9.12T779-663.54t-9.31,21.38l-362.38,363Q396.46-268.31 382-268.31t-25.31-10.85l-167-167q-8.92-8.92-8.81-21.19t9.42-21.58t21.38-9.31t21.38,9.31L382-339.38Z',
+    folder: 'M172.31-180Q142-180 121-201t-21-51.31V-707.69Q100-738 121-759t51.31-21H391.92l80,80H787.69Q818-700 839-679t21,51.31v375.38Q860-222 839-201t-51.31,21H172.31Zm0-60H787.69q5.39,0 8.85-3.46t3.46-8.85V-627.69q0-5.39-3.46-8.85T787.69-640H447.38l-80-80H172.31q-5.39,0-8.85,3.46T160-707.69v455.38q0,5.39 3.46,8.85t8.85,3.46ZM160-240q0,0 0-3.46t0-8.85V-707.69q0-5.39 0-8.85t0-3.46v80q0,0 0,3.46t0,8.85v375.38q0,5.39 0,8.85t0,3.46Z',
+    cloud: 'M260-180q-82.92,0-141.46-57.61T60-378.15q0-73.38 47-130.54t119.92-67.61Q246.15-666 317.12-723T480-780q108.54,0 184.27,75.73T740-520v20h12.31q63.23,4.92 105.46,50.85T900-340q0,66.92-46.54,113.46T740-180H260Zm0-60H740q42,0 71-29t29-71t-29-71t-71-29H680v-80q0-83-58.5-141.5T480-720T338.5-661.5T280-520H260q-58,0-99,41t-41,99t41,99t99,41ZM480-480Z',
+    schedule: 'M618.92-298.92l42.15-42.15L510-492.16V-680H450v212.15L618.92-298.92ZM480.07-100q-78.84,0-148.2-29.92T211.18-211.13T129.93-331.76T100-479.93t29.92-148.2t81.21-120.68t120.63-81.25T479.93-860t148.2,29.92t120.68,81.21t81.25,120.63T860-480.07t-29.92,148.2T748.87-211.18T628.24-129.93T480.07-100ZM480-480Zm0,320q133,0 226.5-93.5T800-480T706.5-706.5T480-800T253.5-706.5T160-480t93.5,226.5T480-160Z',
+    chevron_right: 'M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z',
+    visibility_off: 'M630.92-441.08L586-486q9-49.69-28.35-89.35T466-606l-44.92-44.92q13.54-6.08 27.77-9.12T480-663.08q68.08,0 115.58,47.5T643.08-500q0,16.92-3.04,31.54t-9.12,27.38ZM758.15-316.62L714-358q38-29 67.5-63.5T832-500Q782-601 688.5-660.5T480-720q-29,0-57,4t-55,12l-46.61-46.61q37.92-15.08 77.46-22.23T480-780q140.61,0 253.61,77.54T898.46-500q-22.23,53.61-57.42,100.08t-82.88,83.31ZM790.46-85.23L628.62-245.85q-30.77,11.38-68.19,18.62T480-220q-141,0-253.61-77.54T61.54-500q22.15-53 57.23-98.88T196-678.46l-110.77-112l42.15-42.15L832.61-127.39L790.46-85.23ZM238.16-636.31q-31.69,25.23-61.65,60.65T128-500q50,101 143.5,160.5T480-280q27.31,0 54.39-4.62t45.92-9.54L529.69-346q-10.23,4.15-23.69,6.62t-26,2.46q-68.08,0-115.58-47.5T316.92-500q0-12.15 2.46-25.42T326-549.69l-87.85-86.62ZM541-531ZM409.23-465.23Z',
+    visibility: 'M595.58-384.51q47.5-47.59 47.5-115.58T595.49-615.58t-115.58-47.5T364.42-615.49t-47.5,115.58t47.59,115.49t115.58,47.5t115.49-47.59ZM403.5-423.5Q372-455 372-500t31.5-76.5T480-608t76.5,31.5T588-500t-31.5,76.5T480-392t-76.5-31.5ZM228.62-296.12Q115.16-372.23 61.54-500q53.62-127.77 167.02-203.88T479.95-780t251.44,76.11T898.46-500Q844.84-372.23 731.44-296.12T480.05-220T228.62-296.12ZM480-500ZM687.5-339.5Q782-399 832-500Q782-601 687.5-660.5T480-720T272.5-660.5T128-500q50,101 144.5,160.5T480-280t207.5-59.5Z',
+  };
+
+  function nativeIconSvg(name, size = 16, cls = 'shrink-0') {
+    const d = NATIVE_ICON_PATHS[name];
+    if (!d) return '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" class="${cls}"><path d="${d}"/></svg>`;
+  }
+
+  function nativeUnreadDotHtml(size = 16) {
+    const haloCls = size <= 14 ? 'absolute h-3 w-3 bg-primary rounded-full opacity-10' : 'absolute h-3.5 w-3.5 bg-primary rounded-full opacity-10';
+    return `<div data-testid="status-unread-dot" class="relative flex items-center justify-center shrink-0" style="width:${size}px;height:${size}px;"><div class="${haloCls}"></div><div class="h-1.5 w-1.5 bg-primary rounded-full"></div></div>`;
+  }
 
   const ATTENTION_META = {
     done: {
@@ -59,7 +85,7 @@
       label: '待查看',
       menuLabel: '标为已读',
       cls: 'fy1-rt-att-unread',
-      tooltip: '待查看 · 左键标为已读 · 右键切换状态或忽略项目',
+      tooltip: '未读 · 右键标为已读或忽略项目',
     },
   };
 
@@ -70,7 +96,7 @@
     sidebarInbox: {
       enabled: true,
       includeUnread: true,
-      sortMode: 'attention_first',
+      sortMode: 'recent',
       ignoredProjects: [],
       maxHeightPx: 220,
     },
@@ -91,12 +117,14 @@
   let unifiedSbHoverOuter = false;
   let unifiedSbHoverTrack = false;
   let unifiedSbDrag = null;
+  let smoothScrollAnim = null;
   let storeUnsub = null;
   let storeTimer = null;
   let routerUnsub = null;
   let rafId = 0;
   let disposed = false;
   let activeMenu = null;
+  let activeMenuRow = null;
   let activeRenamePop = null;
   let activeTooltipEl = null;
   let tooltipTargetEl = null;
@@ -316,153 +344,84 @@
       }
       .${MENU_CLASS} {
         position: fixed;
-        z-index: 99999;
-        min-width: 152px;
-        max-width: 248px;
-        padding: 4px;
-        border-radius: 8px;
-        font-family: system-ui, -apple-system, sans-serif;
-        font-size: 12px;
-        ${menuBg}
-      }
-      .${MENU_CLASS}-sep {
-        height: 1px;
-        margin: 4px 6px;
-        background: ${sepColor};
-      }
-      .${MENU_CLASS}-item {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        width: 100%;
-        padding: 5px 8px;
-        border: none;
-        border-radius: 5px;
-        background: transparent;
-        color: inherit;
-        font-size: 12px;
-        line-height: 1.3;
-        text-align: left;
-        cursor: pointer;
-        box-sizing: border-box;
-      }
-      .${MENU_CLASS}-item:hover {
-        background: ${menuHover};
-      }
-      .${MENU_CLASS}-item[data-danger="1"] {
-        color: ${dangerColor};
+        z-index: 8000;
+        min-width: 180px;
+        max-width: 260px;
       }
       .${MENU_CLASS}-item[data-armed="1"] {
-        background: ${dangerBg};
-        color: ${dangerColor};
+        background: ${dangerBg} !important;
+        color: ${dangerColor} !important;
         font-weight: 600;
       }
-      .${MENU_CLASS}-label {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
       .${MENU_CLASS}-dot {
-        width: 7px;
-        height: 7px;
+        width: 8px;
+        height: 8px;
         border-radius: 999px;
-        flex: 0 0 7px;
-      }
-      .${MENU_CLASS}-check {
-        margin-left: auto;
-        font-size: 11px;
-        opacity: 0.75;
+        flex: 0 0 8px;
+        margin: 0 4px;
       }
       .${RENAME_CLASS} {
         position: fixed;
-        z-index: 99999;
-        width: 280px;
+        z-index: 8000;
+        width: 288px;
         max-width: calc(100vw - 16px);
-        padding: 10px;
-        border-radius: 10px;
-        font-family: system-ui, -apple-system, sans-serif;
-        ${menuBg}
+        padding: 12px;
       }
       .${RENAME_CLASS}-title {
         font-size: 12px;
         font-weight: 500;
         color: var(--muted-foreground, ${typo.mutedColor});
-        margin-bottom: 6px;
+        margin-bottom: 8px;
       }
       .${RENAME_CLASS}-input {
         width: 100%;
         padding: 6px 8px;
-        border-radius: 6px;
-        border: 1px solid ${sepColor};
+        border-radius: 7px;
+        border: 1px solid var(--border, ${sepColor});
         background: var(--background, ${dark ? '#141417' : '#FAFAFA'});
-        color: inherit;
+        color: var(--foreground, inherit);
         font: inherit;
         font-size: 13px;
         box-sizing: border-box;
         outline: none;
       }
       .${RENAME_CLASS}-input:focus {
-        border-color: var(--primary, #3B82F6);
+        border-color: var(--primary, #2F75C3);
       }
       .${RENAME_CLASS}-btns {
         display: flex;
         justify-content: flex-end;
         gap: 6px;
-        margin-top: 8px;
+        margin-top: 10px;
       }
       .${RENAME_CLASS}-btn {
-        border: 1px solid ${sepColor};
-        border-radius: 6px;
+        border: 1px solid var(--border, ${sepColor});
+        border-radius: 7px;
         padding: 4px 10px;
         font-size: 12px;
         cursor: pointer;
         background: transparent;
-        color: inherit;
+        color: var(--foreground, inherit);
+      }
+      .${RENAME_CLASS}-btn:hover {
+        background: var(--secondary, ${menuHover});
       }
       .${RENAME_CLASS}-btn-ok {
-        border-color: var(--primary, #3B82F6);
-        background: var(--primary, #3B82F6);
+        border-color: var(--primary, #2F75C3);
+        background: var(--primary, #2F75C3);
         color: var(--primary-foreground, #FFFFFF);
+      }
+      .${RENAME_CLASS}-btn-ok:hover {
+        opacity: 0.92;
       }
       .${TIP_CLASS} {
         position: fixed;
-        z-index: 99998;
-        max-width: 320px;
-        padding: 8px 10px;
-        border-radius: 8px;
+        z-index: 8000;
         pointer-events: none;
-        font-family: inherit;
-        opacity: 0;
-        transform: translate3d(-2px, 0, 0) scale(0.985);
-        transition: opacity 110ms ease, transform 110ms cubic-bezier(0.16, 1, 0.3, 1);
-        ${menuBg}
       }
-      .${TIP_CLASS}[data-open="1"] {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-      }
-      .${TIP_CLASS}-title {
-        display: flex;
-        align-items: flex-start;
-        gap: 5px;
-        font-size: 13px;
-        font-weight: 450;
-        line-height: 1.4;
-        color: var(--foreground, ${typo.color});
-        word-break: break-word;
-      }
-      .${TIP_CLASS}-title > .${ICON_CLASS} {
+      .${TIP_CLASS} .${ICON_CLASS} {
         margin-top: 2px;
-      }
-      .${TIP_CLASS}-meta {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        margin-top: 4px;
-        font-size: 11.5px;
-        line-height: 1.35;
-        color: var(--muted-foreground, ${typo.mutedColor});
+        margin-right: 0;
       }
       .${ICON_CLASS} {
         display: inline-flex;
@@ -491,12 +450,15 @@
         text-indent: var(--fy1-rt-indent, -1.55em) !important;
       }
 
-      /* Unified outer scroll container coordination (zero React node reparenting) */
+      /* Unified outer scroll container coordination: preserve Chromium native smooth scrolling, suppress duplicate Xfc scrollbars */
       [${UNIFIED_SCROLL_ATTR}="1"],
       [${UNIFIED_SCROLL_ATTR}="1"] [data-testid="conversation-list-sidebar"],
       [${UNIFIED_SCROLL_ATTR}="1"] [data-sidebar-scroll-container="true"] {
-        overflow-y: hidden !important;
         scrollbar-width: none !important;
+      }
+      [${UNIFIED_SCROLL_ATTR}="1"] [data-testid="conversation-list-sidebar"],
+      [${UNIFIED_SCROLL_ATTR}="1"] [data-sidebar-scroll-container="true"] {
+        overscroll-behavior-y: auto !important;
       }
       [${UNIFIED_SCROLL_ATTR}="1"]::-webkit-scrollbar,
       [${UNIFIED_SCROLL_ATTR}="1"] [data-testid="conversation-list-sidebar"]::-webkit-scrollbar,
@@ -535,7 +497,7 @@
         will-change: transform, height;
       }
       .${SB_TRACK_CLASS}[data-expanded="true"] .${SB_THUMB_CLASS} {
-        width: 9px;
+        width: 10px;
         background-color: rgba(128, 128, 128, 0.62);
       }
 
@@ -550,56 +512,10 @@
       .fy1-rt-inbox {
         display: flex;
         flex-direction: column;
-        gap: 3px;
+        gap: 2px;
         padding: 0;
         width: 100%;
         min-width: 0;
-      }
-      .fy1-rt-inbox-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 4px;
-        padding: 4px 6px 4px 8px;
-        min-height: 24px;
-        box-sizing: border-box;
-      }
-      .fy1-rt-inbox-toggle {
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        min-width: 0;
-        flex: 0 1 auto;
-        padding: 0;
-        border: 0;
-        border-radius: 4px;
-        background: transparent;
-        color: ${typo.secColor};
-        opacity: ${typo.secOpacity};
-        font: inherit;
-        font-size: ${typo.secFontSize};
-        font-weight: ${typo.secFontWeight};
-        line-height: ${typo.secLineHeight};
-        cursor: pointer;
-        text-align: left;
-        user-select: none;
-        transition: opacity 140ms ease;
-      }
-      .fy1-rt-inbox-toggle:hover {
-        opacity: 0.78;
-      }
-      .fy1-rt-inbox-chev {
-        width: 14px;
-        height: 14px;
-        flex: 0 0 14px;
-        opacity: 0.5;
-        transition: opacity 150ms ease, transform 150ms ease;
-      }
-      .fy1-rt-inbox-toggle:hover .fy1-rt-inbox-chev {
-        opacity: 0.85;
-      }
-      .fy1-rt-inbox-toggle[aria-expanded="true"] .fy1-rt-inbox-chev {
-        transform: rotate(90deg);
       }
       .fy1-rt-inbox-count {
         display: inline-flex;
@@ -610,19 +526,12 @@
         height: 15px;
         padding: 0 5px;
         border-radius: 9999px;
-        background: ${tabActiveBg};
-        color: ${typo.secColor};
+        background: var(--sidebar-secondary, ${tabActiveBg});
+        color: inherit;
         font-size: 11px;
         font-weight: ${typo.secFontWeight};
         line-height: 1;
         font-variant-numeric: tabular-nums;
-      }
-      .fy1-rt-inbox-head-actions {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        margin-left: auto;
-        flex: 0 0 auto;
       }
       .fy1-rt-inbox-action {
         border: 0;
@@ -640,8 +549,8 @@
         transition: background-color 120ms ease, color 120ms ease;
       }
       .fy1-rt-inbox-action:hover {
-        background: ${tabHoverBg};
-        color: ${typo.color};
+        background: var(--sidebar-muted, ${tabHoverBg});
+        color: var(--foreground, ${typo.color});
       }
       .fy1-rt-inbox-action[data-armed="1"] {
         background: ${dark ? 'rgba(59,130,246,0.22)' : '#DBEAFE'};
@@ -660,7 +569,7 @@
         align-items: center;
         gap: 3px;
         border: 0;
-        border-radius: 5px;
+        border-radius: 6px;
         background: transparent;
         color: var(--muted-foreground, ${typo.mutedColor});
         font: inherit;
@@ -673,12 +582,12 @@
         transition: background-color 120ms ease, color 120ms ease;
       }
       .fy1-rt-inbox-tab:hover {
-        background: ${tabHoverBg};
-        color: ${typo.color};
+        background: var(--sidebar-muted, ${tabHoverBg});
+        color: var(--foreground, ${typo.color});
       }
       .fy1-rt-inbox-tab[aria-pressed="true"] {
-        background: ${tabActiveBg};
-        color: ${typo.color};
+        background: var(--sidebar-secondary, ${tabActiveBg});
+        color: var(--foreground, ${typo.color});
         font-weight: 500;
       }
       .fy1-rt-inbox-tab-n {
@@ -693,153 +602,36 @@
         gap: 1px;
         padding: 1px 0;
       }
+      /* 1:1 native agy-sidebar-row & agy-row-actions hover fade */
       .fy1-rt-inbox-item {
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        width: 100%;
-        min-width: 0;
-        padding: 5px 6px;
-        border-radius: 7px;
-        text-decoration: none;
-        color: ${typo.color};
-        background: transparent;
-        cursor: pointer;
-        box-sizing: border-box;
-        transition: background-color 120ms ease;
+        --row-bg: var(--sidebar, ${dark ? '#18181B' : '#FAFAFA'});
       }
       .fy1-rt-inbox-item:hover {
-        background: var(--sidebar-muted, var(--secondary, ${tabHoverBg}));
+        --row-bg: var(--sidebar-muted, ${tabHoverBg});
       }
-      .fy1-rt-inbox-item[aria-current="page"] {
-        background: var(--sidebar-muted, var(--secondary, ${tabActiveBg}));
+      .fy1-rt-inbox-item[data-selected="true"] {
+        --row-bg: var(--sidebar-secondary, ${tabActiveBg});
       }
-      .fy1-rt-inbox-item[aria-current="page"] .fy1-rt-inbox-title {
-        font-weight: ${typo.fontWeight};
-        color: var(--foreground, ${typo.color});
+      .fy1-rt-inbox-item .fy1-rt-inbox-hover-actions {
+        background:
+          linear-gradient(to right, transparent 0%, var(--row-bg) 25%),
+          linear-gradient(to right, transparent 0%, var(--sidebar, ${dark ? '#18181B' : '#FAFAFA'}) 25%) !important;
       }
-      .fy1-rt-inbox-top {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        min-width: 0;
+      .fy1-rt-inbox-item[data-menu-open="1"] .fy1-rt-inbox-hover-actions {
+        opacity: 1 !important;
       }
-      .fy1-rt-inbox-top > .${ATT_CLASS} {
-        margin-right: 1px;
+      .fy1-rt-inbox-item[data-menu-open="1"] .agy-row-status {
+        opacity: 0 !important;
       }
-      .fy1-rt-inbox-top > .${ICON_CLASS} {
+      .fy1-rt-inbox-item .${ATT_CLASS} {
         margin-right: 0;
       }
-      .fy1-rt-inbox-title {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: ${typo.fontSize};
-        font-weight: ${typo.fontWeight};
-        line-height: ${typo.lineHeight};
-        color: ${typo.color};
-      }
-      .fy1-rt-inbox-tail {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        flex: 0 0 auto;
-        margin-left: 4px;
-      }
-      .fy1-rt-inbox-hover-actions {
-        display: none;
-        align-items: center;
-        gap: 1px;
-        flex: 0 0 auto;
-        margin-left: 2px;
-      }
-      .fy1-rt-inbox-item:hover .fy1-rt-inbox-tail,
-      .fy1-rt-inbox-item:focus-within .fy1-rt-inbox-tail {
-        display: none;
-      }
-      .fy1-rt-inbox-item:hover .fy1-rt-inbox-hover-actions,
-      .fy1-rt-inbox-item:focus-within .fy1-rt-inbox-hover-actions {
-        display: inline-flex;
-      }
-      .fy1-rt-row-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 20px;
-        height: 20px;
-        padding: 0;
-        border: 0;
-        border-radius: 5px;
-        background: transparent;
-        color: var(--muted-foreground, ${typo.mutedColor});
-        cursor: pointer;
-        transition: background-color 110ms ease, color 110ms ease;
-      }
-      .fy1-rt-row-btn:hover {
-        background: ${tabActiveBg};
-        color: var(--foreground, ${typo.color});
-      }
-      .fy1-rt-row-btn[data-active="1"] {
-        color: var(--primary, #3B82F6);
+      .fy1-rt-inbox-item .${ICON_CLASS} {
+        margin-right: 0;
       }
       .fy1-rt-row-btn[data-stop="1"]:hover {
-        color: ${dangerColor};
-        background: ${dangerBg};
-      }
-      .fy1-rt-inbox-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 999px;
-        background: var(--primary, #3B82F6);
-        flex: 0 0 6px;
-      }
-      .fy1-rt-inbox-time {
-        font-size: 12px;
-        font-weight: ${typo.fontWeight};
-        line-height: 1;
-        color: var(--muted-foreground, ${typo.mutedColor});
-        font-variant-numeric: tabular-nums;
-        opacity: 0.85;
-      }
-      .fy1-rt-inbox-meta {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        padding-left: 2px;
-        font-size: 11.5px;
-        font-weight: ${typo.fontWeight};
-        line-height: 1.25;
-        color: var(--muted-foreground, ${typo.mutedColor});
-        opacity: 0.82;
-        min-width: 0;
-      }
-      .fy1-rt-inbox-proj {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        min-width: 0;
-      }
-      .fy1-rt-inbox-more {
-        display: inline-flex;
-        align-items: center;
-        padding: 4px 8px;
-        margin-top: 2px;
-        border: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--muted-foreground, ${typo.mutedColor});
-        font: inherit;
-        font-size: 12px;
-        font-weight: ${typo.fontWeight};
-        cursor: pointer;
-        text-align: left;
-        transition: background-color 120ms ease, color 120ms ease;
-      }
-      .fy1-rt-inbox-more:hover {
-        background: ${tabHoverBg};
-        color: ${typo.color};
+        color: ${dangerColor} !important;
+        background: ${dangerBg} !important;
       }
     `;
   }
@@ -878,9 +670,12 @@
       const pad = n => String(n).padStart(2, '0');
       const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
       if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
-        return `今天 ${hm}`;
+        return `更新于 ${hm}`;
       }
-      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
+      if (d.getFullYear() === now.getFullYear()) {
+        return `更新于 ${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+      }
+      return `更新于 ${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
     } catch {
       return '';
     }
@@ -993,6 +788,10 @@
   }
 
   function closeMenu() {
+    if (activeMenuRow) {
+      try { activeMenuRow.removeAttribute('data-menu-open'); } catch {}
+      activeMenuRow = null;
+    }
     if (activeMenu) {
       try { activeMenu.remove(); } catch {}
       activeMenu = null;
@@ -1018,6 +817,20 @@
     }
   }
 
+  function appendTooltipMetaRow(parent, iconHtml, labelText) {
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-1 text-sm text-muted-foreground';
+    const ico = document.createElement('span');
+    ico.className = 'shrink-0 flex items-center';
+    ico.innerHTML = iconHtml;
+    const txt = document.createElement('span');
+    txt.className = 'truncate';
+    txt.textContent = labelText;
+    row.appendChild(ico);
+    row.appendChild(txt);
+    parent.appendChild(row);
+  }
+
   function showTooltipForRow(rowEl) {
     if (disposed || !hasDom() || !rowEl || !rowEl.isConnected || activeMenu || activeRenamePop) return;
     const cid = rowEl.getAttribute('data-conversation-id') || '';
@@ -1036,12 +849,16 @@
     tooltipCid = cid;
     ensureStyle();
 
+    // 1:1 native Antigravity oK + wed + ved hover card
     const tip = document.createElement('div');
-    tip.className = TIP_CLASS;
+    tip.className = `${TIP_CLASS} agy-overlay surface-glass bg-card text-foreground border border-border flex flex-col gap-1.5 w-72 outline-none p-3 rounded-2xl animate-slideIn`;
     tip.setAttribute('role', 'tooltip');
+    tip.setAttribute('data-hover-card-popup', '');
+    tip.setAttribute('data-side', 'right');
+    tip.setAttribute('data-starting-style', '');
 
     const titleRow = document.createElement('div');
-    titleRow.className = `${TIP_CLASS}-title`;
+    titleRow.className = 'text-foreground line-clamp-3 leading-snug break-words flex items-start gap-1.5';
 
     const lead = leadingPrefixes(meta.rawTitle);
     const spec = state.mode !== 'emoji_only' ? resolveSpecForRow(cid, lead) : null;
@@ -1054,50 +871,67 @@
     }
 
     const titleTxt = document.createElement('span');
+    titleTxt.className = 'min-w-0';
     titleTxt.textContent = (spec?.svg && state.mode !== 'emoji_only')
       ? (lead.cleanBody || lead.restWithoutAttention || meta.rawTitle)
       : (lead.restWithoutAttention || meta.rawTitle);
     titleRow.appendChild(titleTxt);
     tip.appendChild(titleRow);
 
+    const metaList = document.createElement('div');
+    metaList.className = 'flex flex-col gap-1.5';
+
     if (meta.projectName) {
-      const projRow = document.createElement('div');
-      projRow.className = `${TIP_CLASS}-meta`;
-      projRow.innerHTML = SVG_FOLDER_SM;
-      const pSpan = document.createElement('span');
-      pSpan.textContent = meta.projectName;
-      projRow.appendChild(pSpan);
-      tip.appendChild(projRow);
+      appendTooltipMetaRow(metaList, nativeIconSvg(meta.isCloud ? 'cloud' : 'folder', 14), meta.projectName);
     }
 
-    const statusLabel = meta.attention === 'awaiting_confirmation'
-      ? '待确认'
-      : (meta.attention === 'incomplete' ? '未完结' : (meta.isUnread ? '待查看' : '已完成'));
-    const rel = formatRelTime(meta.modMs);
-    const exact = formatExactTime(meta.modMs);
-    const timeStr = [statusLabel, rel ? `${rel}前` : '', exact].filter(Boolean).join(' · ');
-    if (timeStr) {
-      const metaRow = document.createElement('div');
-      metaRow.className = `${TIP_CLASS}-meta`;
-      metaRow.textContent = timeStr;
-      tip.appendChild(metaRow);
+    const updatedStr = formatExactTime(meta.modMs);
+    if (updatedStr) {
+      appendTooltipMetaRow(metaList, nativeIconSvg('schedule', 14), updatedStr);
+    }
+
+    if (meta.isRunning) {
+      appendTooltipMetaRow(
+        metaList,
+        '<span class="relative flex items-center justify-center shrink-0" style="width:14px;height:14px;"><span class="h-2 w-2 rounded-full bg-primary"></span></span>',
+        '进行中',
+      );
+    } else if (meta.attention === 'awaiting_confirmation') {
+      appendTooltipMetaRow(
+        metaList,
+        '<span class="relative flex items-center justify-center shrink-0" style="width:14px;height:14px;"><span class="h-2 w-2 rounded-full" style="background:#F97316;"></span></span>',
+        meta.isUnread ? '待确认 · 未读' : '待确认',
+      );
+    } else if (meta.attention === 'incomplete') {
+      appendTooltipMetaRow(
+        metaList,
+        '<span class="relative flex items-center justify-center shrink-0" style="width:14px;height:14px;"><span class="h-2 w-2 rounded-full" style="background:#EF4444;"></span></span>',
+        meta.isUnread ? '未完结 · 未读' : '未完结',
+      );
+    } else if (meta.isUnread) {
+      appendTooltipMetaRow(metaList, nativeUnreadDotHtml(14), '未读');
+    }
+
+    if (metaList.childElementCount > 0) {
+      tip.appendChild(metaList);
     }
 
     document.body.appendChild(tip);
     const nav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
     const rowRect = rowEl.getBoundingClientRect();
     const navRect = nav?.getBoundingClientRect();
-    const tw = tip.offsetWidth || 240;
-    const th = tip.offsetHeight || 60;
+    const tw = tip.offsetWidth || 288;
+    const th = tip.offsetHeight || 96;
     const baseLeft = navRect ? navRect.right + 8 : rowRect.right + 8;
     const left = Math.min(Math.max(8, baseLeft), Math.max(8, window.innerWidth - tw - 8));
-    const idealTop = rowRect.top + (rowRect.height - th) / 2;
+    // 1:1 native wed: side="right", align="start", alignOffset=-6
+    const idealTop = rowRect.top - 6;
     const top = Math.min(Math.max(8, idealTop), Math.max(8, window.innerHeight - th - 8));
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
     activeTooltipEl = tip;
     requestAnimationFrame(() => {
-      if (activeTooltipEl === tip) tip.setAttribute('data-open', '1');
+      if (activeTooltipEl === tip) tip.removeAttribute('data-starting-style');
     });
   }
 
@@ -1148,11 +982,26 @@
     try {
       await svc.updateConversationAnnotations(cids, {
         lastUserViewTime: makeTimestampProto(tsMs),
+        markedAsUnread: false,
       }, true);
       return true;
     } catch {
       for (const cid of cids) optimisticReadAt.delete(cid);
       scheduleRender();
+      return false;
+    }
+  }
+
+  async function markConversationUnread(cid) {
+    if (!cid) return false;
+    const svc = getService();
+    if (!svc) return false;
+    optimisticReadAt.delete(cid);
+    try {
+      await svc.updateConversationAnnotations([cid], { markedAsUnread: true }, true);
+      scheduleRender();
+      return true;
+    } catch {
       return false;
     }
   }
@@ -1313,9 +1162,10 @@
     ensureStyle();
 
     const pop = document.createElement('div');
-    pop.className = RENAME_CLASS;
+    pop.className = `${RENAME_CLASS} agy-overlay bg-card text-foreground rounded-[12px] border border-border shadow-md outline-none animate-slideIn`;
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', '重命名会话');
+    pop.setAttribute('data-starting-style', '');
 
     const heading = document.createElement('div');
     heading.className = `${RENAME_CLASS}-title`;
@@ -1381,6 +1231,7 @@
     pop.style.top = `${Math.min(Math.max(8, y), Math.max(8, window.innerHeight - ph - 8))}px`;
     activeRenamePop = pop;
     requestAnimationFrame(() => {
+      if (activeRenamePop === pop) pop.removeAttribute('data-starting-style');
       input.focus();
       input.select();
     });
@@ -1399,7 +1250,8 @@
     const rawTitle = String(s?.annotations?.title || s?.summary || fallbackTitle || '').trim();
     const lead = leadingPrefixes(rawTitle);
     const modMs = tsToMs(s?.lastModifiedTime);
-    const viewMs = Math.max(tsToMs(s?.annotations?.lastUserViewTime), optimisticReadAt.get(cid) || 0);
+    const overrideMs = optimisticReadAt.get(cid) || 0;
+    const viewMs = Math.max(tsToMs(s?.annotations?.lastUserViewTime), overrideMs);
     const isRunning = Number(s?.status) === 2 || Boolean(s?.hasActivity);
     const isCurrent = Boolean(cid && cid === currentConversationId());
     const projectId = String(s?.trajectoryMetadata?.projectId || s?.projectId || '');
@@ -1417,17 +1269,17 @@
       (projectId && ignoredSet.has(projectId.toLowerCase())) ||
       (projectName && ignoredSet.has(projectName.toLowerCase())),
     );
+    const markedUnread = Boolean(s?.annotations?.markedAsUnread) && overrideMs === 0;
     const isUnread = Boolean(
       state.sidebarInbox?.includeUnread !== false &&
       !isRunning &&
-      !isCurrent &&
-      modMs > 0 &&
-      modMs > viewMs,
+      (markedUnread || (!isCurrent && modMs > 0 && modMs > viewMs)),
     );
     return {
       rawTitle,
       attention: lead.attention,
       isPinned: Boolean(s?.annotations?.pinned),
+      isCloud: Boolean(s?.cloud),
       isRunning,
       isUnread,
       modMs,
@@ -1439,9 +1291,9 @@
     };
   }
 
-  function positionMenu(menu, anchorOrPoint) {
+  function positionMenu(menu, anchorOrPoint, ownerRow = null) {
     document.body.appendChild(menu);
-    const mw = menu.offsetWidth || 168;
+    const mw = menu.offsetWidth || 180;
     const mh = menu.offsetHeight || 160;
     let left;
     let top;
@@ -1456,33 +1308,47 @@
       const y = Number(anchorOrPoint?.y ?? 12);
       left = Math.min(Math.max(6, x), Math.max(6, window.innerWidth - mw - 6));
       top = y + mh + 8 <= window.innerHeight
-        ? y + 2
-        : Math.max(6, y - mh - 2);
+        ? y + 4
+        : Math.max(6, y - mh - 4);
     }
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     activeMenu = menu;
+    if (ownerRow && ownerRow.isConnected) {
+      activeMenuRow = ownerRow;
+      ownerRow.setAttribute('data-menu-open', '1');
+    }
+    requestAnimationFrame(() => {
+      if (activeMenu === menu) menu.removeAttribute('data-starting-style');
+    });
   }
 
-  function createMenuItem({ label, dotColor = '', checked = false, danger = false, keepOpen = false, onClick }) {
+  function createMenuItem({ label, iconName = '', dotColor = '', checked = false, danger = false, keepOpen = false, onClick }) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `${MENU_CLASS}-item`;
+    btn.className = `${MENU_CLASS}-item agy-overlay-item w-full px-2 py-1 text-left text-compact cursor-pointer outline-none no-focus-ring transition-colors select-none flex items-center gap-1.5 rounded-md ${
+      danger ? 'text-destructive hover:bg-destructive/10 hover:text-destructive' : 'hover:bg-secondary hover:text-foreground'
+    }`;
     if (danger) btn.setAttribute('data-danger', '1');
-    if (dotColor) {
+    if (iconName) {
+      const ico = document.createElement('span');
+      ico.className = 'shrink-0 flex items-center';
+      ico.innerHTML = nativeIconSvg(iconName, 16);
+      btn.appendChild(ico);
+    } else if (dotColor) {
       const dot = document.createElement('span');
       dot.className = `${MENU_CLASS}-dot`;
       dot.style.background = dotColor;
       btn.appendChild(dot);
     }
     const text = document.createElement('span');
-    text.className = `${MENU_CLASS}-label`;
+    text.className = 'truncate';
     text.textContent = label;
     btn.appendChild(text);
     if (checked) {
       const chk = document.createElement('span');
-      chk.className = `${MENU_CLASS}-check`;
-      chk.textContent = '✓';
+      chk.className = 'ml-auto flex shrink-0 items-center pl-4';
+      chk.innerHTML = nativeIconSvg('check', 14);
       btn.appendChild(chk);
     }
     btn.addEventListener('mousedown', e => {
@@ -1500,7 +1366,7 @@
 
   function addMenuSep(menu) {
     const sep = document.createElement('div');
-    sep.className = `${MENU_CLASS}-sep`;
+    sep.className = 'h-px my-1 bg-border -mx-1';
     menu.appendChild(sep);
   }
 
@@ -1510,9 +1376,11 @@
     hideTooltip(false);
     ensureStyle();
 
+    // 1:1 native Antigravity DK context-menu-popup container
     const menu = document.createElement('div');
-    menu.className = MENU_CLASS;
+    menu.className = `${MENU_CLASS} agy-overlay bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring min-w-[180px] p-1 flex flex-col gap-px scrollbar-none animate-slideIn`;
     menu.setAttribute('role', 'menu');
+    menu.setAttribute('data-starting-style', '');
 
     const choices = [
       { id: 'done', label: '已完成', dot: '#22C55E' },
@@ -1534,48 +1402,56 @@
       }));
     }
 
-    if (extra.isUnread) {
+    if (extra.showConvActions) {
       addMenuSep(menu);
       menu.appendChild(createMenuItem({
-        label: '标为已读',
-        dotColor: '#3B82F6',
-        onClick: () => { void markConversationsRead({ cid, modMs: extra.modMs || 0 }); },
+        label: '重命名',
+        iconName: 'edit',
+        onClick: () => { openRenamePopover(anchorOrPoint, cid, currentText); },
       }));
-    }
-
-    if (extra.showConvActions) {
+      menu.appendChild(createMenuItem({
+        label: extra.isPinned ? '取消置顶' : '置顶会话',
+        iconName: extra.isPinned ? 'keep_off' : 'keep',
+        onClick: () => { void toggleConversationPinned(cid, !extra.isPinned); },
+      }));
+      menu.appendChild(createMenuItem({
+        label: extra.isUnread ? '标为已读' : '标为未读',
+        iconName: extra.isUnread ? 'mark_chat_read' : 'mark_chat_unread',
+        onClick: () => {
+          if (extra.isUnread) void markConversationsRead({ cid, modMs: extra.modMs || 0 });
+          else void markConversationUnread(cid);
+        },
+      }));
+      addMenuSep(menu);
+      menu.appendChild(createMenuItem({
+        label: '复制标题',
+        iconName: 'content_copy',
+        onClick: () => { copyTitleToClipboard(currentText); },
+      }));
+      menu.appendChild(createMenuItem({
+        label: '分支会话',
+        iconName: 'fork_left',
+        onClick: () => { void forkConversationAction(cid, extra.projectId || ''); },
+      }));
       addMenuSep(menu);
       if (extra.isRunning) {
         menu.appendChild(createMenuItem({
           label: '停止会话',
+          iconName: 'stop_circle',
           danger: true,
           onClick: () => { void stopConversation(cid); },
         }));
       }
       menu.appendChild(createMenuItem({
-        label: '重命名',
-        onClick: () => { openRenamePopover(anchorOrPoint, cid, currentText); },
-      }));
-      menu.appendChild(createMenuItem({
-        label: extra.isPinned ? '取消置顶' : '置顶会话',
-        onClick: () => { void toggleConversationPinned(cid, !extra.isPinned); },
-      }));
-      menu.appendChild(createMenuItem({
         label: '归档会话',
+        iconName: 'archive',
         onClick: () => { void archiveConversation(cid); },
-      }));
-      menu.appendChild(createMenuItem({
-        label: '分支会话',
-        onClick: () => { void forkConversationAction(cid, extra.projectId || ''); },
-      }));
-      menu.appendChild(createMenuItem({
-        label: '复制标题',
-        onClick: () => { copyTitleToClipboard(currentText); },
       }));
 
       let deleteArmed = false;
       menu.appendChild(createMenuItem({
         label: '删除会话',
+        iconName: 'delete',
         danger: true,
         keepOpen: true,
         onClick: (btn, labelEl) => {
@@ -1589,6 +1465,13 @@
           void deleteConversationAction(cid);
         },
       }));
+    } else if (extra.isUnread) {
+      addMenuSep(menu);
+      menu.appendChild(createMenuItem({
+        label: '标为已读',
+        iconName: 'mark_chat_read',
+        onClick: () => { void markConversationsRead({ cid, modMs: extra.modMs || 0 }); },
+      }));
     }
 
     if (extra.projectKey) {
@@ -1596,11 +1479,12 @@
       const disp = extra.projectLabel || extra.projectKey;
       menu.appendChild(createMenuItem({
         label: extra.isProjectIgnored ? `恢复「${disp}」未读` : `忽略「${disp}」未读`,
+        iconName: extra.isProjectIgnored ? 'visibility' : 'visibility_off',
         onClick: () => { toggleIgnoredUnreadProject(extra.projectKey, !extra.isProjectIgnored); },
       }));
     }
 
-    positionMenu(menu, anchorOrPoint);
+    positionMenu(menu, anchorOrPoint, extra.ownerRow || null);
   }
 
   function openIgnoredProjectsMenu(anchorEl) {
@@ -1611,12 +1495,13 @@
     const list = Array.isArray(state.sidebarInbox?.ignoredProjects) ? state.sidebarInbox.ignoredProjects : [];
     if (!list.length) return;
     const menu = document.createElement('div');
-    menu.className = MENU_CLASS;
+    menu.className = `${MENU_CLASS} agy-overlay bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring min-w-[180px] p-1 flex flex-col gap-px scrollbar-none animate-slideIn`;
     menu.setAttribute('role', 'menu');
+    menu.setAttribute('data-starting-style', '');
     for (const proj of list) {
       menu.appendChild(createMenuItem({
         label: `恢复「${proj}」`,
-        dotColor: '#3B82F6',
+        iconName: 'visibility',
         onClick: () => { toggleIgnoredUnreadProject(proj, false); },
       }));
     }
@@ -1664,6 +1549,7 @@
         closeMenu();
         void toggleConversationPinned(cid, !meta.isPinned);
       } else if (act === 'more') {
+        const ownerRow = rowBtn.closest('[data-testid="fy1-retitle-pending-item"]');
         openStateMenu(rowBtn, cid, meta.rawTitle, meta.attention, {
           isUnread: meta.isUnread,
           modMs: meta.modMs,
@@ -1674,6 +1560,7 @@
           showConvActions: true,
           isPinned: meta.isPinned,
           isRunning: meta.isRunning,
+          ownerRow,
         });
       }
       return;
@@ -1742,6 +1629,7 @@
         showConvActions: true,
         isPinned: meta.isPinned,
         isRunning: meta.isRunning,
+        ownerRow: customRow,
       });
     }
   }
@@ -1828,7 +1716,57 @@
     }
   }
 
-  function scheduleUnifiedScrollbarHide(delayMs = 900) {
+  function cancelSmoothScroll() {
+    if (smoothScrollAnim?.raf) {
+      cancelAnimationFrame(smoothScrollAnim.raf);
+    }
+    smoothScrollAnim = null;
+  }
+
+  function animateCombinedScrollBy(outer, dy) {
+    if (!outer || !dy) return;
+    const m = getUnifiedScrollMetrics(outer);
+    if (m.totalMax <= 1) return;
+    const baseTarget = smoothScrollAnim ? smoothScrollAnim.target : m.combinedTop;
+    const nextTarget = Math.max(0, Math.min(m.totalMax, baseTarget + dy));
+    if (Math.abs(nextTarget - m.combinedTop) < 0.5) {
+      cancelSmoothScroll();
+      return;
+    }
+    const now = performance.now();
+    const startPos = m.combinedTop;
+    const duration = 160;
+    if (smoothScrollAnim?.raf) cancelAnimationFrame(smoothScrollAnim.raf);
+    const anim = { startPos, target: nextTarget, startTime: now, duration, raf: 0 };
+    smoothScrollAnim = anim;
+    const step = ts => {
+      if (disposed || smoothScrollAnim !== anim || !outer.isConnected) {
+        if (smoothScrollAnim === anim) smoothScrollAnim = null;
+        return;
+      }
+      const p = Math.min(1, Math.max(0, (ts - anim.startTime) / anim.duration));
+      const eased = 1 - Math.pow(1 - p, 3);
+      const pos = anim.startPos + (anim.target - anim.startPos) * eased;
+      setCombinedScrollTop(outer, pos);
+      scheduleUnifiedScrollbarSync(true);
+      if (p < 1) {
+        anim.raf = requestAnimationFrame(step);
+      } else {
+        setCombinedScrollTop(outer, anim.target);
+        smoothScrollAnim = null;
+      }
+    };
+    anim.raf = requestAnimationFrame(step);
+  }
+
+  function syncScrollbarNoneClasses(outer) {
+    if (!outer) return;
+    if (!outer.classList.contains('scrollbar-none')) outer.classList.add('scrollbar-none');
+    const inner = getUnifiedInner(outer);
+    if (inner && !inner.classList.contains('scrollbar-none')) inner.classList.add('scrollbar-none');
+  }
+
+  function scheduleUnifiedScrollbarHide(delayMs = SB_HIDE_DELAY_MS) {
     clearTimeout(unifiedSbHideTimer);
     unifiedSbHideTimer = setTimeout(() => {
       unifiedSbHideTimer = null;
@@ -1839,8 +1777,8 @@
   function updateUnifiedScrollbar(markActivity = false) {
     if (disposed || !hasDom() || !unifiedScrollEl || !unifiedSbTrack || !unifiedSbThumb) return;
     if (markActivity) {
-      unifiedSbShowUntil = Date.now() + 900;
-      scheduleUnifiedScrollbarHide(920);
+      unifiedSbShowUntil = Date.now() + SB_HIDE_DELAY_MS;
+      scheduleUnifiedScrollbarHide(SB_HIDE_DELAY_MS + 20);
     }
     const outer = unifiedScrollEl;
     if (!outer.isConnected || outer.getAttribute(UNIFIED_SCROLL_ATTR) !== '1') {
@@ -1881,8 +1819,8 @@
   function scheduleUnifiedScrollbarSync(markActivity = false) {
     if (disposed || !hasDom() || !unifiedScrollEl) return;
     if (markActivity) {
-      unifiedSbShowUntil = Date.now() + 900;
-      scheduleUnifiedScrollbarHide(920);
+      unifiedSbShowUntil = Date.now() + SB_HIDE_DELAY_MS;
+      scheduleUnifiedScrollbarHide(SB_HIDE_DELAY_MS + 20);
     }
     if (unifiedSbRaf) return;
     unifiedSbRaf = requestAnimationFrame(() => {
@@ -1913,6 +1851,7 @@
     if (e.button !== 0 || !unifiedScrollEl || !unifiedSbTrack || !unifiedSbThumb) return;
     e.preventDefault();
     e.stopPropagation();
+    cancelSmoothScroll();
     const m = getUnifiedScrollMetrics(unifiedScrollEl);
     if (m.totalMax <= 1) return;
     const trackRect = unifiedSbTrack.getBoundingClientRect();
@@ -1954,6 +1893,30 @@
     if (!unifiedSbHoverOuter && !unifiedSbHoverTrack) scheduleUnifiedScrollbarHide(350);
   }
 
+  function applyCrossBoundaryWheel(outer, dy, isDiscrete) {
+    if (isDiscrete) {
+      animateCombinedScrollBy(outer, dy);
+    } else {
+      cancelSmoothScroll();
+      const m = getUnifiedScrollMetrics(outer);
+      setCombinedScrollTop(outer, m.combinedTop + dy);
+      scheduleUnifiedScrollbarSync(true);
+    }
+  }
+
+  function onUnifiedSbTrackWheel(e) {
+    const outer = unifiedScrollEl;
+    if (!outer || outer.getAttribute(UNIFIED_SCROLL_ATTR) !== '1') return;
+    if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+    const m = getUnifiedScrollMetrics(outer);
+    if (m.totalMax <= 1) return;
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 32;
+    else if (e.deltaMode === 2) dy *= m.viewportH;
+    e.preventDefault();
+    applyCrossBoundaryWheel(outer, dy, e.deltaMode !== 0 || Math.abs(dy) >= 40);
+  }
+
   function onUnifiedScrollWheel(e) {
     const outer = unifiedScrollEl;
     if (!outer || outer.getAttribute(UNIFIED_SCROLL_ATTR) !== '1') return;
@@ -1965,10 +1928,44 @@
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 32;
     else if (e.deltaMode === 2) dy *= m.viewportH;
+    const isDiscrete = e.deltaMode !== 0 || Math.abs(dy) >= 40;
+    const inInner = Boolean(m.inner && m.inner.contains(e.target));
 
-    e.preventDefault();
-    setCombinedScrollTop(outer, m.combinedTop + dy);
-    scheduleUnifiedScrollbarSync(true);
+    if (dy > 0) {
+      if (outer.scrollTop < m.outerMax - 0.5) {
+        if (inInner) {
+          // Pointer is over inner while outer still has room above: smoothly scroll outer first
+          e.preventDefault();
+          applyCrossBoundaryWheel(outer, dy, isDiscrete);
+          return;
+        }
+        // Pointer over 待处理: let Chromium native smooth scroll handle outer!
+        cancelSmoothScroll();
+        scheduleUnifiedScrollbarSync(true);
+        return;
+      }
+      if (!inInner && m.inner && m.inner.scrollTop < m.innerMax - 0.5) {
+        e.preventDefault();
+        applyCrossBoundaryWheel(outer, dy, isDiscrete);
+        return;
+      }
+      // Pointer over inner & outer at max: let Chromium native smooth scroll handle inner!
+      cancelSmoothScroll();
+      scheduleUnifiedScrollbarSync(true);
+      return;
+    }
+
+    if (dy < 0) {
+      if (!inInner && m.inner && m.inner.scrollTop > 0.5) {
+        e.preventDefault();
+        applyCrossBoundaryWheel(outer, dy, isDiscrete);
+        return;
+      }
+      // Pointer over inner (overscroll-behavior-y: auto chains into outer) or over outer with inner at top:
+      // Let Chromium native smooth scroll handle it completely!
+      cancelSmoothScroll();
+      scheduleUnifiedScrollbarSync(true);
+    }
   }
 
   function mountUnifiedScrollbar() {
@@ -2000,7 +1997,7 @@
     track.addEventListener('pointermove', onUnifiedSbPointerMove);
     track.addEventListener('pointerup', onUnifiedSbPointerUp);
     track.addEventListener('pointercancel', onUnifiedSbPointerUp);
-    track.addEventListener('wheel', onUnifiedScrollWheel, { passive: false });
+    track.addEventListener('wheel', onUnifiedSbTrackWheel, { passive: false });
 
     document.body.appendChild(track);
     unifiedSbTrack = track;
@@ -2008,6 +2005,7 @@
   }
 
   function detachUnifiedScroll() {
+    cancelSmoothScroll();
     clearTimeout(unifiedSbHideTimer);
     unifiedSbHideTimer = null;
     if (unifiedSbRaf) {
@@ -2030,6 +2028,9 @@
     }
     if (unifiedScrollEl) {
       try {
+        const inner = getUnifiedInner(unifiedScrollEl);
+        inner?.classList?.remove?.('scrollbar-none');
+        unifiedScrollEl.classList?.remove?.('scrollbar-none');
         unifiedScrollEl.removeEventListener('wheel', onUnifiedScrollWheel);
         unifiedScrollEl.removeEventListener('scroll', onUnifiedScrollEvent, true);
         unifiedScrollEl.removeEventListener('pointerenter', onUnifiedOuterEnter);
@@ -2043,12 +2044,14 @@
   function ensureUnifiedScroll(scrollArea) {
     if (!scrollArea) return;
     if (unifiedScrollEl === scrollArea && scrollArea.getAttribute(UNIFIED_SCROLL_ATTR) === '1') {
+      syncScrollbarNoneClasses(scrollArea);
       if (!unifiedSbTrack) mountUnifiedScrollbar();
       return;
     }
     detachUnifiedScroll();
     unifiedScrollEl = scrollArea;
     scrollArea.setAttribute(UNIFIED_SCROLL_ATTR, '1');
+    syncScrollbarNoneClasses(scrollArea);
     scrollArea.addEventListener('wheel', onUnifiedScrollWheel, { passive: false });
     scrollArea.addEventListener('scroll', onUnifiedScrollEvent, true);
     scrollArea.addEventListener('pointerenter', onUnifiedOuterEnter);
@@ -2134,7 +2137,7 @@
   } = {}) {
     const cfg = inboxConfig || {};
     const includeUnread = cfg.includeUnread !== false;
-    const sortMode = cfg.sortMode || 'attention_first';
+    const sortMode = cfg.sortMode || 'recent';
     const ignoredSet = new Set(
       (Array.isArray(cfg.ignoredProjects) ? cfg.ignoredProjects : [])
         .map(x => String(x || '').trim().toLowerCase())
@@ -2173,13 +2176,12 @@
         (projectId && ignoredSet.has(projectId.toLowerCase())) ||
         (projectName && ignoredSet.has(projectName.toLowerCase())),
       );
+      const markedUnread = Boolean(s.annotations?.markedAsUnread) && overrideMs === 0;
       const isUnread = Boolean(
         includeUnread &&
         !isRunning &&
-        !isCurrent &&
-        modMs > 0 &&
-        modMs > viewMs &&
-        !isIgnoredProject,
+        !isIgnoredProject &&
+        (markedUnread || (!isCurrent && modMs > 0 && modMs > viewMs)),
       );
 
       if (!isPendingAttention && !isUnread) continue;
@@ -2192,6 +2194,7 @@
         isPendingAttention,
         isUnread,
         isPinned: Boolean(s.annotations?.pinned),
+        isCloud: Boolean(s.cloud),
         isRunning,
         isCurrent,
         rawTitle,
@@ -2349,18 +2352,24 @@
     section.setAttribute('data-testid', 'fy1-retitle-pending-group');
     section.setAttribute('aria-label', '待处理会话');
 
-    // Header (1:1 aligned to native section-header)
+    // Header (1:1 native Antigravity B5 section-header: collapsed chevron always visible; expanded chevron fades in on hover)
     const head = document.createElement('div');
-    head.className = 'fy1-rt-inbox-head';
+    head.className = 'group/section-header flex items-center justify-between pl-2 py-1 pr-1.5 select-none bg-sidebar';
+
+    const h2 = document.createElement('h2');
+    h2.className = 'text-sm opacity-50 font-medium select-none m-0 min-w-0 flex-1 flex items-center';
 
     const toggle = document.createElement('button');
     toggle.type = 'button';
-    toggle.className = 'fy1-rt-inbox-toggle';
+    toggle.className = 'flex min-w-0 items-center border-none bg-transparent p-0 text-left cursor-pointer font-inherit text-inherit rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring gap-0.5';
     toggle.setAttribute('aria-expanded', String(!inboxCollapsed));
     toggle.setAttribute('data-testid', 'fy1-retitle-pending-toggle');
+    const chevCls = inboxCollapsed
+      ? 'shrink-0 transition-[opacity,transform] duration-150 opacity-50'
+      : 'shrink-0 transition-[opacity,transform] duration-150 rotate-90 opacity-0 group-hover/section-header:opacity-50 group-focus-within/section-header:opacity-50';
     toggle.innerHTML =
       '<span class="truncate">待处理</span>' +
-      '<svg class="fy1-rt-inbox-chev" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z"/></svg>' +
+      nativeIconSvg('chevron_right', 14, chevCls) +
       `<span class="fy1-rt-inbox-count">${counts.all}</span>`;
     toggle.addEventListener('click', () => {
       inboxCollapsed = !inboxCollapsed;
@@ -2369,10 +2378,11 @@
       lastInboxSig = '';
       renderInbox();
     });
-    head.appendChild(toggle);
+    h2.appendChild(toggle);
+    head.appendChild(h2);
 
     const headActions = document.createElement('div');
-    headActions.className = 'fy1-rt-inbox-head-actions';
+    headActions.className = 'flex items-center justify-end gap-1 shrink-0 -my-1';
 
     if (ignoredCount > 0) {
       const ignBtn = document.createElement('button');
@@ -2465,15 +2475,28 @@
       listEl.className = 'fy1-rt-inbox-list';
       listEl.setAttribute('role', 'list');
 
-      for (const item of visibleItems) {
-        const a = document.createElement('a');
-        a.className = 'fy1-rt-inbox-item';
-        a.setAttribute('role', 'listitem');
-        a.setAttribute('href', `/c/${encodeURIComponent(item.cid)}`);
-        a.setAttribute('data-testid', 'fy1-retitle-pending-item');
-        a.setAttribute('data-conversation-id', item.cid);
-        if (item.isCurrent) a.setAttribute('aria-current', 'page');
+      const btnBaseCls = 'fy1-rt-row-btn agy-button agy-button-icon inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 bg-transparent text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:text-foreground focus-visible:bg-secondary h-6 w-6 shrink-0 rounded-md';
 
+      for (const item of visibleItems) {
+        const hasSubtitle = Boolean(item.projectName);
+        // 1:1 native Antigravity Ued sidebar row structure
+        const row = document.createElement('div');
+        row.setAttribute('role', 'listitem');
+        row.setAttribute('data-testid', 'fy1-retitle-pending-item');
+        row.setAttribute('data-conversation-id', item.cid);
+        row.setAttribute('data-selected', item.isCurrent ? 'true' : 'false');
+        row.className = `fy1-rt-inbox-item relative w-full select-none [-webkit-touch-callout:none] cursor-pointer rounded-lg flex flex-row justify-between agy-sidebar-row group px-2 py-1.5 ${
+          hasSubtitle ? 'items-start' : 'items-center'
+        } ${
+          item.isCurrent ? 'bg-sidebar-secondary' : 'hover:bg-sidebar-muted hover:![--row-bg:var(--sidebar-muted)]'
+        }`;
+
+        const a = document.createElement('a');
+        a.href = `/c/${encodeURIComponent(item.cid)}`;
+        a.draggable = false;
+        a.setAttribute('aria-label', item.rawTitle);
+        if (item.isCurrent) a.setAttribute('aria-current', 'page');
+        a.className = 'agy-button agy-button-custom inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 absolute inset-0 rounded-lg no-underline focus-visible:![--tw-ring-inset:inset]';
         a.addEventListener('click', e => {
           if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0) {
             e.preventDefault();
@@ -2482,20 +2505,34 @@
             void navigateToConversation(item.cid, item.projectId);
           }
         });
+        row.appendChild(a);
+
+        // Left column: line 1 ([optional 待确认/未完 pill] + [16px icon] + [title]) + optional line 2 (14px folder/cloud + project)
+        const leftOuter = document.createElement('div');
+        leftOuter.className = 'relative flex gap-2 grow min-w-0 items-center pointer-events-none';
+
+        const leftCol = document.createElement('div');
+        leftCol.className = `flex flex-col items-start min-w-0 transition-opacity w-full ${
+          item.isCurrent ? 'text-foreground' : 'text-secondary-foreground group-hover:text-foreground'
+        }`;
 
         const top = document.createElement('div');
-        top.className = 'fy1-rt-inbox-top';
+        top.className = 'flex items-center gap-1.5 min-w-0 w-full';
 
-        // Leftmost clickable status pill (handled via window capture listener)
-        const meta = ATTENTION_META[item.kind] || ATTENTION_META.unread;
-        const pill = document.createElement('span');
-        pill.setAttribute('role', 'button');
-        pill.className = `${ATT_CLASS} ${meta.cls}`;
-        pill.textContent = meta.label;
-        pill.title = meta.tooltip;
-        pill.setAttribute('data-fy1-cid', item.cid);
-        pill.setAttribute('data-fy1-att', meta.id);
-        top.appendChild(pill);
+        // Only pending attention states (待确认 / 未完) show clickable pill; pure unread uses native blue dot on right!
+        if (item.isPendingAttention) {
+          const meta = ATTENTION_META[item.kind];
+          if (meta) {
+            const pill = document.createElement('span');
+            pill.setAttribute('role', 'button');
+            pill.className = `${ATT_CLASS} ${meta.cls}`;
+            pill.textContent = meta.label;
+            pill.title = meta.tooltip;
+            pill.setAttribute('data-fy1-cid', item.cid);
+            pill.setAttribute('data-fy1-att', meta.id);
+            top.appendChild(pill);
+          }
+        }
 
         // Category / Tech vector icon
         const spec = state.mode !== 'emoji_only' ? resolveSpecForRow(item.cid, item.lead) : null;
@@ -2508,94 +2545,108 @@
         }
 
         const titleEl = document.createElement('span');
-        titleEl.className = 'fy1-rt-inbox-title';
+        titleEl.className = 'fy1-rt-inbox-title truncate text-left w-full';
         titleEl.textContent = (spec?.svg && state.mode !== 'emoji_only')
           ? (item.lead.cleanBody || item.lead.restWithoutAttention || item.rawTitle)
           : (item.lead.restWithoutAttention || item.rawTitle);
         top.appendChild(titleEl);
+        leftCol.appendChild(top);
 
-        // Static right tail (unread dot + relative time, swapped for native hover actions on hover)
-        const tail = document.createElement('span');
-        tail.className = 'fy1-rt-inbox-tail';
-        if (item.isPendingAttention && item.isUnread) {
-          const dot = document.createElement('span');
-          dot.className = 'fy1-rt-inbox-dot';
-          tail.appendChild(dot);
+        if (hasSubtitle) {
+          const metaRow = document.createElement('span');
+          metaRow.className = 'fy1-rt-inbox-meta flex items-center gap-1 w-full min-w-0 text-sm text-left text-muted-foreground select-none';
+          metaRow.innerHTML = nativeIconSvg(item.isCloud ? 'cloud' : 'folder', 14, 'shrink-0');
+          const projSpan = document.createElement('span');
+          projSpan.className = 'fy1-rt-inbox-proj truncate';
+          projSpan.textContent = item.projectName;
+          metaRow.appendChild(projSpan);
+          leftCol.appendChild(metaRow);
         }
-        const rel = formatRelTime(item.modMs, now);
-        if (rel) {
-          const timeEl = document.createElement('span');
-          timeEl.className = 'fy1-rt-inbox-time';
-          timeEl.textContent = rel;
-          tail.appendChild(timeEl);
-        }
-        top.appendChild(tail);
 
-        // Native-matching hover action buttons (Archive or Stop / Pin / More)
-        const hoverActions = document.createElement('span');
-        hoverActions.className = 'fy1-rt-inbox-hover-actions';
+        leftOuter.appendChild(leftCol);
+        row.appendChild(leftOuter);
+
+        // Right column: 1:1 native agy-row-actions (absolute gradient overlay, 24x24 circular icon buttons) + agy-row-status
+        const rightWrap = document.createElement('div');
+        rightWrap.className = `relative flex items-center shrink-0 ml-2 pointer-events-none ${hasSubtitle ? 'h-[1lh]' : ''}`;
+
+        const rightInner = document.createElement('div');
+        rightInner.className = 'relative flex items-center min-h-[1lh]';
+
+        const hoverActions = document.createElement('div');
+        hoverActions.className = 'agy-row-actions fy1-rt-inbox-hover-actions absolute top-0 bottom-0 -right-1 pl-6 flex items-center justify-end gap-0.5 z-10 [&>*]:pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100';
 
         const primaryBtn = document.createElement('button');
         primaryBtn.type = 'button';
-        primaryBtn.className = 'fy1-rt-row-btn';
+        primaryBtn.className = btnBaseCls;
         primaryBtn.setAttribute('data-fy1-cid', item.cid);
         if (item.isRunning) {
           primaryBtn.setAttribute('data-fy1-act', 'stop');
           primaryBtn.setAttribute('data-stop', '1');
           primaryBtn.setAttribute('aria-label', '停止会话');
           primaryBtn.title = '停止会话';
-          primaryBtn.innerHTML = SVG_STOP;
+          primaryBtn.innerHTML = nativeIconSvg('stop_circle', 16);
         } else {
           primaryBtn.setAttribute('data-fy1-act', 'archive');
           primaryBtn.setAttribute('aria-label', '归档会话');
           primaryBtn.title = '归档会话';
-          primaryBtn.innerHTML = SVG_ARCHIVE;
+          primaryBtn.innerHTML = nativeIconSvg('archive', 16);
         }
         hoverActions.appendChild(primaryBtn);
 
         const pinBtn = document.createElement('button');
         pinBtn.type = 'button';
-        pinBtn.className = 'fy1-rt-row-btn';
+        pinBtn.className = btnBaseCls;
         pinBtn.setAttribute('data-fy1-cid', item.cid);
         pinBtn.setAttribute('data-fy1-act', 'pin');
-        if (item.isPinned) pinBtn.setAttribute('data-active', '1');
         pinBtn.setAttribute('aria-label', item.isPinned ? '取消置顶' : '置顶会话');
         pinBtn.title = item.isPinned ? '取消置顶' : '置顶会话';
-        pinBtn.innerHTML = item.isPinned ? SVG_PIN_FILLED : SVG_PIN;
+        pinBtn.innerHTML = nativeIconSvg(item.isPinned ? 'keep_off' : 'keep', 16);
         hoverActions.appendChild(pinBtn);
 
         const moreBtn = document.createElement('button');
         moreBtn.type = 'button';
-        moreBtn.className = 'fy1-rt-row-btn';
+        moreBtn.className = btnBaseCls;
         moreBtn.setAttribute('data-fy1-cid', item.cid);
         moreBtn.setAttribute('data-fy1-act', 'more');
         moreBtn.setAttribute('aria-label', '更多操作');
         moreBtn.title = '更多操作';
-        moreBtn.innerHTML = SVG_MORE;
+        moreBtn.innerHTML = nativeIconSvg('more_vert', 16);
         hoverActions.appendChild(moreBtn);
 
-        top.appendChild(hoverActions);
-        a.appendChild(top);
+        rightInner.appendChild(hoverActions);
 
-        if (item.projectName) {
-          const metaRow = document.createElement('div');
-          metaRow.className = 'fy1-rt-inbox-meta';
-          const projSpan = document.createElement('span');
-          projSpan.className = 'fy1-rt-inbox-proj';
-          projSpan.textContent = item.projectName;
-          metaRow.appendChild(projSpan);
-          a.appendChild(metaRow);
+        // 1:1 native DGc/A1/B1 status slot: native unread blue dot OR native relative time
+        const statusWrap = document.createElement('div');
+        statusWrap.className = 'agy-row-status flex items-center gap-1.5 group-hover:opacity-0 group-focus-within:opacity-0';
+        if (item.isUnread) {
+          statusWrap.innerHTML = nativeUnreadDotHtml(16);
+        } else {
+          const rel = formatRelTime(item.modMs, now);
+          if (rel) {
+            const timeEl = document.createElement('span');
+            timeEl.setAttribute('data-screenshot-volatile', 'true');
+            timeEl.className = 'text-sm text-foreground opacity-60 min-w-4 shrink-0 text-right tabular-nums';
+            timeEl.textContent = rel;
+            statusWrap.appendChild(timeEl);
+          }
         }
+        rightInner.appendChild(statusWrap);
+        rightWrap.appendChild(rightInner);
+        row.appendChild(rightWrap);
 
-        listEl.appendChild(a);
+        listEl.appendChild(row);
       }
 
       section.appendChild(listEl);
 
       if (hasMore) {
+        // 1:1 native Zed show-more button
+        const moreWrap = document.createElement('div');
+        moreWrap.className = 'w-full group';
         const moreToggle = document.createElement('button');
         moreToggle.type = 'button';
-        moreToggle.className = 'fy1-rt-inbox-more';
+        moreToggle.className = 'w-full select-none text-muted-foreground opacity-75 hover:opacity-100 cursor-pointer py-1.5 pl-2 rounded-lg hover:bg-muted flex items-center border-none bg-transparent text-left';
         moreToggle.setAttribute('data-testid', 'fy1-retitle-pending-showall');
         moreToggle.textContent = inboxShowAll ? '收起' : `查看全部 (${filteredItems.length})`;
         moreToggle.addEventListener('click', () => {
@@ -2604,7 +2655,8 @@
           lastInboxSig = '';
           renderInbox();
         });
-        section.appendChild(moreToggle);
+        moreWrap.appendChild(moreToggle);
+        section.appendChild(moreWrap);
       }
     }
 
@@ -2706,6 +2758,7 @@
     }
 
     renderInbox();
+    if (unifiedScrollEl) syncScrollbarNoneClasses(unifiedScrollEl);
     scheduleUnifiedScrollbarSync(false);
   }
 
@@ -2799,7 +2852,7 @@
         sidebarInbox: {
           enabled: nextState.sidebarInbox?.enabled !== false,
           includeUnread: nextState.sidebarInbox?.includeUnread !== false,
-          sortMode: nextState.sidebarInbox?.sortMode || 'attention_first',
+          sortMode: nextState.sidebarInbox?.sortMode || 'recent',
           ignoredProjects: Array.isArray(nextState.sidebarInbox?.ignoredProjects) ? nextState.sidebarInbox.ignoredProjects : [],
           maxHeightPx: Number(nextState.sidebarInbox?.maxHeightPx || 220),
         },
