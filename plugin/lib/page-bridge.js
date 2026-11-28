@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.2';
+  const VERSION = '0.6.3';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -1837,7 +1837,13 @@
       const titleEl = customRow.querySelector('.fy1-rt-inbox-title, .pt-run-title');
       const meta = buildConversationMenuMeta(cid, (titleEl?.textContent || '').trim());
       if (!meta.rawTitle) return;
-      openConversationMenu({ x: e.clientX, y: e.clientY }, cid, meta, customRow);
+      const moreBtn = customRow.querySelector('[data-fy1-act="more"]');
+      let anchor = moreBtn;
+      if (!anchor) {
+        const rr = customRow.getBoundingClientRect();
+        anchor = { x: Math.max(8, rr.right - 28), y: Math.max(8, rr.bottom - 4) };
+      }
+      openConversationMenu(anchor, cid, meta, customRow);
     }
   }
 
