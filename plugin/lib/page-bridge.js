@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.5.0';
+  const VERSION = '0.5.1';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -89,6 +89,7 @@
   let activeRenamePop = null;
   let activeTooltipEl = null;
   let tooltipTargetEl = null;
+  let tooltipCid = '';
   let tooltipTimer = null;
   let tooltipLastClosedAt = 0;
   let lastInboxSig = '';
@@ -963,6 +964,7 @@
     clearTimeout(tooltipTimer);
     tooltipTimer = null;
     tooltipTargetEl = null;
+    tooltipCid = '';
     if (activeTooltipEl) {
       try { activeTooltipEl.remove(); } catch {}
       activeTooltipEl = null;
@@ -973,11 +975,19 @@
   function showTooltipForRow(rowEl) {
     if (disposed || !hasDom() || !rowEl || !rowEl.isConnected || activeMenu || activeRenamePop) return;
     const cid = rowEl.getAttribute('data-conversation-id') || '';
-    if (!cid) return;
+    if (!cid) {
+      hideTooltip(false);
+      return;
+    }
     const meta = buildConversationMenuMeta(cid, '');
-    if (!meta.rawTitle) return;
+    if (!meta.rawTitle) {
+      hideTooltip(false);
+      return;
+    }
 
     hideTooltip(false);
+    tooltipTargetEl = rowEl;
+    tooltipCid = cid;
     ensureStyle();
 
     const tip = document.createElement('div');
@@ -1046,9 +1056,17 @@
   }
 
   function scheduleTooltip(rowEl) {
-    if (!rowEl || tooltipTargetEl === rowEl) return;
+    if (!rowEl) return;
+    const cid = rowEl.getAttribute('data-conversation-id') || '';
+    if (tooltipTargetEl === rowEl) return;
+    if (cid && tooltipCid === cid && (activeTooltipEl || tooltipTimer)) {
+      tooltipTargetEl = rowEl;
+      return;
+    }
     clearTimeout(tooltipTimer);
+    tooltipTimer = null;
     tooltipTargetEl = rowEl;
+    tooltipCid = cid;
     const isWarm = Boolean(activeTooltipEl) || (Date.now() - tooltipLastClosedAt <= TOOLTIP_WARM_WINDOW_MS);
     if (isWarm) {
       showTooltipForRow(rowEl);
@@ -1682,14 +1700,20 @@
   function onGlobalPointerOver(e) {
     if (activeMenu || activeRenamePop) return;
     const tgt = e.target;
-    if (tgt?.closest?.(`.${ATT_CLASS}`) || tgt?.closest?.('.fy1-rt-row-btn')) {
+    if (tgt?.closest?.(`.${ATT_CLASS}`) || tgt?.closest?.('.fy1-rt-inbox-hover-actions')) {
       hideTooltip(false);
       return;
     }
     const row = tgt?.closest?.('[data-testid="fy1-retitle-pending-item"]');
     if (row) {
       scheduleTooltip(row);
-    } else if (tooltipTargetEl) {
+    } else if (tooltipTargetEl || activeTooltipEl || tooltipTimer) {
+      hideTooltip(true);
+    }
+  }
+
+  function onDocumentPointerLeave() {
+    if (tooltipTargetEl || activeTooltipEl || tooltipTimer) {
       hideTooltip(true);
     }
   }
@@ -2308,6 +2332,20 @@
     }
 
     host.replaceChildren(section);
+    if (tooltipCid && (activeTooltipEl || tooltipTimer || tooltipTargetEl)) {
+      let freshRow = null;
+      for (const candidate of host.querySelectorAll('[data-testid="fy1-retitle-pending-item"]')) {
+        if (candidate.getAttribute('data-conversation-id') === tooltipCid) {
+          freshRow = candidate;
+          break;
+        }
+      }
+      if (freshRow) {
+        tooltipTargetEl = freshRow;
+      } else {
+        hideTooltip(false);
+      }
+    }
   }
 
   function renderAll() {
@@ -2559,6 +2597,7 @@
     window.addEventListener('click', onWindowClickCapture, true);
     window.addEventListener('contextmenu', onWindowContextMenuCapture, true);
     document.addEventListener('pointerover', onGlobalPointerOver, true);
+    document.documentElement?.addEventListener?.('pointerleave', onDocumentPointerLeave);
     document.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('scroll', onGlobalScroll, true);
     window.addEventListener('blur', onGlobalScroll);
@@ -2582,6 +2621,7 @@
       window.removeEventListener('click', onWindowClickCapture, true);
       window.removeEventListener('contextmenu', onWindowContextMenuCapture, true);
       document.removeEventListener('pointerover', onGlobalPointerOver, true);
+      document.documentElement?.removeEventListener?.('pointerleave', onDocumentPointerLeave);
       document.removeEventListener('keydown', onGlobalKeyDown, true);
       window.removeEventListener('scroll', onGlobalScroll, true);
       window.removeEventListener('blur', onGlobalScroll);
