@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.0';
+  const VERSION = '0.6.1';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -348,9 +348,16 @@
         min-width: 180px;
         max-width: 260px;
       }
+      .${MENU_CLASS}-item[data-danger="1"] {
+        color: var(--error, ${dangerColor});
+      }
+      .${MENU_CLASS}-item[data-danger="1"]:hover {
+        background: ${dangerBg} !important;
+        color: var(--error, ${dangerColor}) !important;
+      }
       .${MENU_CLASS}-item[data-armed="1"] {
         background: ${dangerBg} !important;
-        color: ${dangerColor} !important;
+        color: var(--error, ${dangerColor}) !important;
         font-weight: 600;
       }
       .${MENU_CLASS}-dot {
@@ -2369,8 +2376,8 @@
       : 'shrink-0 transition-[opacity,transform] duration-150 rotate-90 opacity-0 group-hover/section-header:opacity-50 group-focus-within/section-header:opacity-50';
     toggle.innerHTML =
       '<span class="truncate">待处理</span>' +
-      nativeIconSvg('chevron_right', 14, chevCls) +
-      `<span class="fy1-rt-inbox-count">${counts.all}</span>`;
+      `<span class="fy1-rt-inbox-count">${counts.all}</span>` +
+      nativeIconSvg('chevron_right', 14, chevCls);
     toggle.addEventListener('click', () => {
       inboxCollapsed = !inboxCollapsed;
       hideTooltip(false);
