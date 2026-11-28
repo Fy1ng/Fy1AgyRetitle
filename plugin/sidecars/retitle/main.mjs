@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { setConversationAttention } from '../../lib/attention.mjs';
 import { scanHistoricalCandidates } from '../../lib/batch.mjs';
 import { createCdpBridge } from '../../lib/cdp.mjs';
-import { loadConfig } from '../../lib/config.mjs';
+import { loadConfig, saveConfigPatch } from '../../lib/config.mjs';
 import { processConversation } from '../../lib/engine.mjs';
 import { loadIconRegistry, resolveIconSpec } from '../../lib/icons.mjs';
 import { readIconMap, recordAudit } from '../../lib/ledger.mjs';
@@ -15,7 +15,7 @@ import { layoutPaths, pluginRootDir } from '../../lib/paths.mjs';
 import { AntigravityStorage } from '../../lib/storage.mjs';
 
 const PLUGIN_ROOT = pluginRootDir(new URL('../../lib/paths.mjs', import.meta.url).href);
-const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.3.0';
+const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.4.0';
 
 function buildOverlayPayload(dataDir, registry) {
   const config = loadConfig(dataDir);
@@ -63,6 +63,13 @@ function buildOverlayPayload(dataDir, registry) {
     enabled: config.enabled,
     mode: config.icons?.mode || 'svg_overlay',
     attentionEnabled: config.attention?.enabled !== false,
+    sidebarInbox: {
+      enabled: config.sidebarInbox?.enabled !== false,
+      includeUnread: config.sidebarInbox?.includeUnread !== false,
+      sortMode: config.sidebarInbox?.sortMode || 'attention_first',
+      ignoredProjects: Array.isArray(config.sidebarInbox?.ignoredProjects) ? config.sidebarInbox.ignoredProjects : [],
+      maxHeightPx: config.sidebarInbox?.maxHeightPx || 220,
+    },
     iconMap: resolvedMap,
     emojiSpecs,
   };
@@ -79,7 +86,7 @@ export async function startSidecar() {
   let pushIcons = async () => {};
 
   const handleUserAction = async ev => {
-    if (!ev || ev.type !== 'set_attention' || !ev.conversationId) return;
+    if (!ev || !ev.type) return;
     if (ev.actionId) {
       if (seenActions.has(ev.actionId)) return;
       seenActions.add(ev.actionId);
@@ -90,6 +97,20 @@ export async function startSidecar() {
     }
     try {
       const config = loadConfig(paths.dataDir);
+      if (ev.type === 'ignore_unread_project' || ev.type === 'unignore_unread_project') {
+        const target = String(ev.project || '').trim();
+        if (!target) return;
+        const current = Array.isArray(config.sidebarInbox?.ignoredProjects) ? config.sidebarInbox.ignoredProjects : [];
+        const norm = s => String(s || '').trim().toLowerCase();
+        const key = norm(target);
+        const nextList = ev.type === 'ignore_unread_project'
+          ? (current.some(x => norm(x) === key) ? current : [...current, target])
+          : current.filter(x => norm(x) !== key);
+        saveConfigPatch(paths.dataDir, { sidebarInbox: { ignoredProjects: nextList } });
+        await pushIcons();
+        return;
+      }
+      if (ev.type !== 'set_attention' || !ev.conversationId) return;
       await setConversationAttention({
         backend,
         dataDir: paths.dataDir,

@@ -163,7 +163,7 @@ async function main() {
         'undo [uuid] [--batch <batchId>]',
         'lock [uuid] | unlock [uuid]',
         'pause | resume',
-        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--agy-transport auto|acp|print] [--attention on|off] [--attention-strictness strict|relaxed] [--auto-backfill on|off] [--agy-bin <path>]',
+        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--agy-transport auto|acp|print] [--attention on|off] [--attention-strictness strict|relaxed] [--sidebar-inbox on|off] [--include-unread on|off] [--inbox-sort attention_first|recent|status_group] [--ignore-unread-project <name>] [--unignore-unread-project <name>] [--auto-backfill on|off] [--agy-bin <path>]',
       ],
     });
     return;
@@ -240,6 +240,30 @@ async function main() {
     }
     if (flags['attention-strictness']) {
       patch.attention = { ...(patch.attention || {}), strictness: String(flags['attention-strictness']) };
+    }
+    if (flags['sidebar-inbox'] !== undefined) {
+      const on = ['on', 'true', '1', true].includes(flags['sidebar-inbox']);
+      patch.sidebarInbox = { ...(patch.sidebarInbox || {}), enabled: on };
+    }
+    if (flags['include-unread'] !== undefined) {
+      const on = ['on', 'true', '1', true].includes(flags['include-unread']);
+      patch.sidebarInbox = { ...(patch.sidebarInbox || {}), includeUnread: on };
+    }
+    if (flags['inbox-sort']) {
+      patch.sidebarInbox = { ...(patch.sidebarInbox || {}), sortMode: String(flags['inbox-sort']) };
+    }
+    if (flags['ignore-unread-project'] || flags['unignore-unread-project']) {
+      const norm = s => String(s || '').trim().toLowerCase();
+      let list = Array.isArray(config.sidebarInbox?.ignoredProjects) ? [...config.sidebarInbox.ignoredProjects] : [];
+      if (flags['ignore-unread-project']) {
+        const add = String(flags['ignore-unread-project']).trim();
+        if (add && !list.some(x => norm(x) === norm(add))) list.push(add);
+      }
+      if (flags['unignore-unread-project']) {
+        const rem = norm(flags['unignore-unread-project']);
+        list = list.filter(x => norm(x) !== rem);
+      }
+      patch.sidebarInbox = { ...(patch.sidebarInbox || {}), ignoredProjects: list };
     }
     if (flags['early-naming'] !== undefined) {
       patch.earlyNaming = ['on', 'true', '1', true].includes(flags['early-naming']);

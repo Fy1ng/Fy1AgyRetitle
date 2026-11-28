@@ -31,6 +31,13 @@ export const DEFAULT_CONFIG = Object.freeze({
     enabled: true,
     strictness: 'strict', // 'strict' | 'relaxed'
   },
+  sidebarInbox: {
+    enabled: true,
+    includeUnread: true,
+    sortMode: 'attention_first', // 'attention_first' | 'recent' | 'status_group'
+    ignoredProjects: [],
+    maxHeightPx: 220,
+  },
   earlyNaming: true,
   projects: {
     ignorePaths: [],
@@ -80,6 +87,21 @@ export function validateConfig(cfg) {
   }
   if (!['strict', 'relaxed'].includes(cfg.attention?.strictness)) {
     throw new Error(`Unsupported attention.strictness: ${cfg.attention?.strictness}`);
+  }
+  if (typeof cfg.sidebarInbox?.enabled !== 'boolean') {
+    throw new Error('config.sidebarInbox.enabled must be boolean');
+  }
+  if (typeof cfg.sidebarInbox?.includeUnread !== 'boolean') {
+    throw new Error('config.sidebarInbox.includeUnread must be boolean');
+  }
+  if (!['attention_first', 'recent', 'status_group'].includes(cfg.sidebarInbox?.sortMode)) {
+    throw new Error(`Unsupported sidebarInbox.sortMode: ${cfg.sidebarInbox?.sortMode}`);
+  }
+  if (!Array.isArray(cfg.sidebarInbox?.ignoredProjects)) {
+    throw new Error('config.sidebarInbox.ignoredProjects must be an array');
+  }
+  if (!Number.isInteger(cfg.sidebarInbox?.maxHeightPx) || cfg.sidebarInbox.maxHeightPx < 80 || cfg.sidebarInbox.maxHeightPx > 800) {
+    throw new Error('config.sidebarInbox.maxHeightPx must be an integer between 80 and 800');
   }
   if (typeof cfg.earlyNaming !== 'boolean') {
     throw new Error('config.earlyNaming must be boolean');

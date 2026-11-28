@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 import { isIgnoredWorkspace, loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../plugin/lib/config.mjs';
 import {
@@ -429,6 +430,149 @@ test('AgyAcpClient multiplexes concurrent sessions, cancels tool permissions, no
 
     await client.close();
     assert.equal(client.isReady(), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('sidebar inbox config validation and page-bridge computeInboxData sort, dedup, unread & project ignore', () => {
+  const tmp = makeTempDir('fy1-retitle-inbox-');
+  try {
+    const saved = saveConfigPatch(tmp, {
+      sidebarInbox: {
+        enabled: true,
+        includeUnread: true,
+        sortMode: 'attention_first',
+        ignoredProjects: ['fy1sync-hourly-triage'],
+        maxHeightPx: 240,
+      },
+    });
+    assert.deepEqual(saved.sidebarInbox.ignoredProjects, ['fy1sync-hourly-triage']);
+    assert.equal(saved.sidebarInbox.maxHeightPx, 240);
+    assert.throws(() => saveConfigPatch(tmp, { sidebarInbox: { sortMode: 'invalid' } }));
+
+    const bridgeSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'page-bridge.js'), 'utf8');
+    const sandbox = { globalThis: {}, console, Date, Math, Set, Map, Number, String, Boolean, Array, Object, BigInt, JSON };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(bridgeSrc, sandbox);
+    const { computeInboxData } = sandbox.__fy1AgyRetitleBridge;
+    assert.equal(typeof computeInboxData, 'function');
+
+    const ts = sec => ({ seconds: BigInt(sec), nanos: 0 });
+    const projects = [
+      { id: 'proj-cron', name: 'fy1sync-hourly-triage' },
+      { id: 'proj-app', name: 'Fy1Sync' },
+      { id: 'outside-of-project', name: 'Outside of Project' },
+    ];
+    const summaries = {
+      // 1. Pending confirmation + also unread -> deduplicated to awaiting_confirmation with isUnread=true
+      'c-confirm': {
+        annotations: { title: '❓ 🐛 支付｜待确认方案', lastUserViewTime: ts(100) },
+        lastModifiedTime: ts(200),
+        status: 1,
+        trajectoryMetadata: { projectId: 'proj-app' },
+      },
+      // 2. Incomplete (newer than confirm)
+      'c-incomplete': {
+        annotations: { title: '⏳ ✨ 投屏｜待实测', lastUserViewTime: ts(400) },
+        lastModifiedTime: ts(300),
+        status: 1,
+        trajectoryMetadata: { projectId: 'proj-app' },
+      },
+      // 3. Pure unread (newest overall, should still sort AFTER pending in attention_first)
+      'c-unread': {
+        annotations: { title: '✅ ⚡ 视频流｜优化完成', lastUserViewTime: ts(100) },
+        lastModifiedTime: ts(500),
+        status: 1,
+        trajectoryMetadata: { projectId: 'proj-app' },
+      },
+      // 4. Unread in ignored cron project -> excluded from unread
+      'c-cron-unread': {
+        annotations: { title: '✅ 📅 巡检｜每小时运行' },
+        lastModifiedTime: ts(600),
+        status: 1,
+        trajectoryMetadata: { projectId: 'proj-cron' },
+      },
+      // 5. Pending incomplete in ignored cron project -> still visible because it needs attention!
+      'c-cron-pending': {
+        annotations: { title: '⏳ 📅 巡检｜失败中断' },
+        lastModifiedTime: ts(150),
+        status: 1,
+        trajectoryMetadata: { projectId: 'proj-cron' },
+      },
+      // 6. Currently open unread -> excluded
+      'c-current': {
+        annotations: { title: '✅ 🔎 调研｜当前打开' },
+        lastModifiedTime: ts(700),
+        status: 1,
+        trajectoryMetadata: { projectId: 'outside-of-project' },
+      },
+      // 7. Currently running -> excluded from unread
+      'c-running': {
+        annotations: { title: '✅ 🔧 运行中任务' },
+        lastModifiedTime: ts(800),
+        status: 2,
+        hasActivity: true,
+        trajectoryMetadata: { projectId: 'proj-app' },
+      },
+      // 8. Archived / subagent -> excluded
+      'c-archived': {
+        annotations: { title: '❓ 已归档', archived: true },
+        lastModifiedTime: ts(900),
+        status: 1,
+      },
+      'c-subagent': {
+        annotations: { title: '⏳ 子代理' },
+        parentConversationId: 'c-confirm',
+        lastModifiedTime: ts(900),
+        status: 1,
+      },
+    };
+
+    const res = computeInboxData({
+      summaries,
+      projects,
+      activeId: 'c-current',
+      inboxConfig: { includeUnread: true, sortMode: 'attention_first', ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+    });
+
+    assert.deepEqual([...res.items.map(x => x.cid)], ['c-incomplete', 'c-confirm', 'c-cron-pending', 'c-unread']);
+    assert.deepEqual({ ...res.counts }, { all: 4, awaiting_confirmation: 1, incomplete: 2, unread: 1 });
+    assert.equal(res.items.find(x => x.cid === 'c-confirm').isUnread, true);
+
+    // Recent sort puts newest unread first
+    const recentRes = computeInboxData({
+      summaries,
+      projects,
+      activeId: 'c-current',
+      inboxConfig: { includeUnread: true, sortMode: 'recent', ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+    });
+    assert.equal(recentRes.items[0].cid, 'c-unread');
+
+    // Status group sort puts incomplete -> awaiting_confirmation -> unread
+    const groupedRes = computeInboxData({
+      summaries,
+      projects,
+      activeId: 'c-current',
+      inboxConfig: { includeUnread: true, sortMode: 'status_group', ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+    });
+    assert.deepEqual([...groupedRes.items.map(x => x.cid)], ['c-incomplete', 'c-cron-pending', 'c-confirm', 'c-unread']);
+
+    // Optimistic mark-read removes c-unread immediately
+    const readMap = new Map([['c-unread', 501_000]]);
+    const afterRead = computeInboxData({
+      summaries,
+      projects,
+      activeId: 'c-current',
+      inboxConfig: { includeUnread: true, sortMode: 'attention_first', ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+      readOverrides: readMap,
+    });
+    assert.equal(afterRead.counts.unread, 0);
+    assert.equal(afterRead.items.some(x => x.cid === 'c-unread'), false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
