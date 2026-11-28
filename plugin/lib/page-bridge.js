@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -150,11 +150,38 @@
     }
   }
 
+  function sampleNativeTypography(dark) {
+    const fallback = {
+      fontSize: '14px',
+      fontWeight: '350',
+      lineHeight: '20px',
+      color: dark ? '#E4E4E7' : '#3F3F46',
+      mutedColor: dark ? '#A1A1AA' : '#71717A',
+    };
+    if (!hasDom()) return fallback;
+    try {
+      const nav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
+      const nativeTitle = nav?.querySelector('[data-testid="conversation-row-sidebar"] span.truncate');
+      if (!nativeTitle) return fallback;
+      const cs = getComputedStyle(nativeTitle);
+      return {
+        fontSize: cs.fontSize || fallback.fontSize,
+        fontWeight: cs.fontWeight || fallback.fontWeight,
+        lineHeight: cs.lineHeight || fallback.lineHeight,
+        color: cs.color || fallback.color,
+        mutedColor: fallback.mutedColor,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
   function ensureStyle() {
     if (!hasDom()) return;
     const dark = isDarkSurface();
     const maxH = Math.max(80, Math.min(800, Number(state.sidebarInbox?.maxHeightPx || 220)));
-    const styleKey = `${dark ? 'D' : 'L'}|${maxH}`;
+    const typo = sampleNativeTypography(dark);
+    const styleKey = `${dark ? 'D' : 'L'}|${maxH}|${typo.fontSize}|${typo.fontWeight}|${typo.lineHeight}|${typo.color}`;
     let style = document.querySelector(`style[${STYLE_ATTR}]`);
     if (style && lastStyleKey === styleKey) return;
     lastStyleKey = styleKey;
@@ -339,29 +366,30 @@
       .fy1-rt-inbox-toggle {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        gap: 6px;
         min-width: 0;
         flex: 1;
         padding: 3px 6px;
         border: 0;
         border-radius: 7px;
         background: transparent;
-        color: var(--muted-foreground, ${dark ? '#A1A1AA' : '#52525B'});
+        color: var(--muted-foreground, ${typo.mutedColor});
         font: inherit;
-        font-size: 12px;
-        font-weight: 500;
+        font-size: ${typo.fontSize};
+        font-weight: ${typo.fontWeight};
+        line-height: ${typo.lineHeight};
         cursor: pointer;
         text-align: left;
         transition: color 130ms ease, background-color 130ms ease;
       }
       .fy1-rt-inbox-toggle:hover {
-        color: var(--foreground, inherit);
+        color: ${typo.color};
         background: ${tabHoverBg};
       }
       .fy1-rt-inbox-chev {
-        width: 13px;
-        height: 13px;
-        flex: 0 0 13px;
+        width: 14px;
+        height: 14px;
+        flex: 0 0 14px;
         transition: transform 140ms ease;
       }
       .fy1-rt-inbox-toggle[aria-expanded="true"] .fy1-rt-inbox-chev {
@@ -372,12 +400,13 @@
         align-items: center;
         justify-content: center;
         min-width: 18px;
-        height: 16px;
+        height: 17px;
         padding: 0 5px;
         border-radius: 9999px;
         background: ${tabActiveBg};
-        color: var(--muted-foreground, ${dark ? '#D4D4D8' : '#52525B'});
-        font-size: 10.5px;
+        color: var(--muted-foreground, ${typo.mutedColor});
+        font-size: 11px;
+        font-weight: ${typo.fontWeight};
         line-height: 1;
         font-variant-numeric: tabular-nums;
       }
@@ -385,11 +414,12 @@
         border: 0;
         border-radius: 5px;
         background: transparent;
-        color: var(--muted-foreground, ${dark ? '#A1A1AA' : '#71717A'});
+        color: var(--muted-foreground, ${typo.mutedColor});
         font: inherit;
-        font-size: 10.5px;
+        font-size: 11.5px;
+        font-weight: ${typo.fontWeight};
         line-height: 1;
-        padding: 3px 5px;
+        padding: 3px 6px;
         cursor: pointer;
         white-space: nowrap;
         flex: 0 0 auto;
@@ -397,12 +427,12 @@
       }
       .fy1-rt-inbox-action:hover {
         background: ${tabHoverBg};
-        color: var(--foreground, inherit);
+        color: ${typo.color};
       }
       .fy1-rt-inbox-action[data-armed="1"] {
         background: ${dark ? 'rgba(59,130,246,0.22)' : '#DBEAFE'};
         color: ${dark ? '#93C5FD' : '#1D4ED8'};
-        font-weight: 600;
+        font-weight: 500;
       }
       .fy1-rt-inbox-tabs {
         display: flex;
@@ -418,10 +448,11 @@
         border: 0;
         border-radius: 5px;
         background: transparent;
-        color: var(--muted-foreground, ${dark ? '#A1A1AA' : '#71717A'});
+        color: var(--muted-foreground, ${typo.mutedColor});
         font: inherit;
-        font-size: 10.5px;
-        line-height: 1.2;
+        font-size: 12px;
+        font-weight: ${typo.fontWeight};
+        line-height: 1.25;
         padding: 2px 6px;
         cursor: pointer;
         white-space: nowrap;
@@ -429,15 +460,16 @@
       }
       .fy1-rt-inbox-tab:hover {
         background: ${tabHoverBg};
-        color: var(--foreground, inherit);
+        color: ${typo.color};
       }
       .fy1-rt-inbox-tab[aria-pressed="true"] {
         background: ${tabActiveBg};
-        color: var(--foreground, ${dark ? '#F4F4F5' : '#18181B'});
-        font-weight: 600;
+        color: ${typo.color};
+        font-weight: 500;
       }
       .fy1-rt-inbox-tab-n {
-        font-size: 10px;
+        font-size: 11px;
+        font-weight: ${typo.fontWeight};
         opacity: 0.78;
         font-variant-numeric: tabular-nums;
       }
@@ -460,7 +492,7 @@
         padding: 5px 6px;
         border-radius: 7px;
         text-decoration: none;
-        color: var(--foreground, inherit);
+        color: ${typo.color};
         background: transparent;
         cursor: pointer;
         box-sizing: border-box;
@@ -473,13 +505,20 @@
         background: var(--sidebar-muted, var(--secondary, ${tabActiveBg}));
       }
       .fy1-rt-inbox-item[aria-current="page"] .fy1-rt-inbox-title {
-        font-weight: 500;
+        font-weight: ${typo.fontWeight};
+        color: var(--foreground, ${typo.color});
       }
       .fy1-rt-inbox-top {
         display: flex;
         align-items: center;
-        gap: 2px;
+        gap: 5px;
         min-width: 0;
+      }
+      .fy1-rt-inbox-top > .${ATT_CLASS} {
+        margin-right: 1px;
+      }
+      .fy1-rt-inbox-top > .${ICON_CLASS} {
+        margin-right: 0;
       }
       .fy1-rt-inbox-title {
         flex: 1;
@@ -487,9 +526,10 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 12.5px;
-        line-height: 1.3;
-        color: var(--foreground, inherit);
+        font-size: ${typo.fontSize};
+        font-weight: ${typo.fontWeight};
+        line-height: ${typo.lineHeight};
+        color: ${typo.color};
       }
       .fy1-rt-inbox-dot {
         width: 6px;
@@ -497,14 +537,15 @@
         border-radius: 999px;
         background: var(--primary, #3B82F6);
         flex: 0 0 6px;
-        margin-left: 3px;
+        margin-left: 2px;
       }
       .fy1-rt-inbox-time {
         flex: 0 0 auto;
         margin-left: 4px;
-        font-size: 10.5px;
+        font-size: 12px;
+        font-weight: ${typo.fontWeight};
         line-height: 1;
-        color: var(--muted-foreground, ${dark ? '#A1A1AA' : '#71717A'});
+        color: var(--muted-foreground, ${typo.mutedColor});
         font-variant-numeric: tabular-nums;
         opacity: 0.85;
       }
@@ -513,10 +554,11 @@
         align-items: center;
         gap: 4px;
         padding-left: 2px;
-        font-size: 10.5px;
-        line-height: 1.2;
-        color: var(--muted-foreground, ${dark ? '#A1A1AA' : '#71717A'});
-        opacity: 0.85;
+        font-size: 11.5px;
+        font-weight: ${typo.fontWeight};
+        line-height: 1.25;
+        color: var(--muted-foreground, ${typo.mutedColor});
+        opacity: 0.82;
         min-width: 0;
       }
       .fy1-rt-inbox-proj {
