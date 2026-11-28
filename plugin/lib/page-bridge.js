@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.5.2';
+  const VERSION = '0.5.3';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -12,6 +12,8 @@
   const MASK_ATTR = 'data-fy1-retitle-masked';
   const INBOX_HOST_ATTR = 'data-fy1-retitle-inbox-host';
   const UNIFIED_SCROLL_ATTR = 'data-fy1-unified-scroll';
+  const SB_TRACK_CLASS = 'fy1-rt-sb-track';
+  const SB_THUMB_CLASS = 'fy1-rt-sb-thumb';
   const LS_COLLAPSED = 'fy1_retitle_inbox_collapsed';
   const LS_FILTER = 'fy1_retitle_inbox_filter';
   const INBOX_PREVIEW_LIMIT = 6;
@@ -80,6 +82,15 @@
   let titlebarObserver = null;
   let titlebarRoot = null;
   let unifiedScrollEl = null;
+  let unifiedSbTrack = null;
+  let unifiedSbThumb = null;
+  let unifiedSbResizeObs = null;
+  let unifiedSbRaf = 0;
+  let unifiedSbHideTimer = null;
+  let unifiedSbShowUntil = 0;
+  let unifiedSbHoverOuter = false;
+  let unifiedSbHoverTrack = false;
+  let unifiedSbDrag = null;
   let storeUnsub = null;
   let storeTimer = null;
   let routerUnsub = null;
@@ -481,21 +492,56 @@
       }
 
       /* Unified outer scroll container coordination (zero React node reparenting) */
-      [${UNIFIED_SCROLL_ATTR}="1"] {
-        scrollbar-width: none;
+      [${UNIFIED_SCROLL_ATTR}="1"],
+      [${UNIFIED_SCROLL_ATTR}="1"] [data-testid="conversation-list-sidebar"],
+      [${UNIFIED_SCROLL_ATTR}="1"] [data-sidebar-scroll-container="true"] {
+        overflow-y: hidden !important;
+        scrollbar-width: none !important;
       }
-      [${UNIFIED_SCROLL_ATTR}="1"]::-webkit-scrollbar {
-        display: none;
+      [${UNIFIED_SCROLL_ATTR}="1"]::-webkit-scrollbar,
+      [${UNIFIED_SCROLL_ATTR}="1"] [data-testid="conversation-list-sidebar"]::-webkit-scrollbar,
+      [${UNIFIED_SCROLL_ATTR}="1"] [data-sidebar-scroll-container="true"]::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
       }
       [${UNIFIED_SCROLL_ATTR}="1"] > :not([${INBOX_HOST_ATTR}]) {
         flex: 0 0 100% !important;
         height: 100% !important;
         min-height: 100% !important;
       }
+      .${SB_TRACK_CLASS} {
+        position: fixed;
+        z-index: 51;
+        width: 12px;
+        display: flex;
+        justify-content: flex-end;
+        align-items: flex-start;
+        user-select: none;
+        touch-action: none;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms ease-out;
+      }
+      .${SB_TRACK_CLASS}[data-visible="true"] {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .${SB_THUMB_CLASS} {
+        width: 6px;
+        border-radius: 9999px;
+        background-color: rgba(128, 128, 128, 0.38);
+        transition: width 150ms ease-out, background-color 150ms ease-out;
+        will-change: transform, height;
+      }
+      .${SB_TRACK_CLASS}[data-expanded="true"] .${SB_THUMB_CLASS} {
+        width: 9px;
+        background-color: rgba(128, 128, 128, 0.62);
+      }
 
-      /* Top sidebar pending & unread inbox group (inside scrollArea, 16px gap to 置顶会话) */
+      /* Top sidebar pending & unread inbox group (inside scrollArea; outer already provides 16px row-gap) */
       .fy1-rt-inbox-host {
-        padding: 0 8px 16px;
+        padding: 0 8px 0;
         flex-shrink: 0;
         width: 100%;
         min-width: 0;
@@ -1719,6 +1765,11 @@
     if (tooltipTargetEl || activeTooltipEl || tooltipTimer) {
       hideTooltip(true);
     }
+    if (!unifiedSbDrag && (unifiedSbHoverOuter || unifiedSbHoverTrack)) {
+      unifiedSbHoverOuter = false;
+      unifiedSbHoverTrack = false;
+      scheduleUnifiedScrollbarHide(150);
+    }
   }
 
   function onGlobalKeyDown(e) {
@@ -1735,47 +1786,254 @@
   }
 
   /**
-   * Seamless scroll relay between outer scrollArea (containing 待处理) and inner virtualizer scroll.
-   * Preserves virtualizer's scrollMargin=0 without ever reparenting React DOM nodes.
+   * Unified single-axis scroll relay + single native-matching overlay scrollbar
+   * coordinating outer scrollArea (containing 待处理) and inner virtualizer scroll.
+   * Suppresses duplicate native overlay scrollbars while preserving virtualizer scrollMargin=0.
    */
+  function getUnifiedInner(outer) {
+    if (!outer) return null;
+    return outer.querySelector('[data-testid="conversation-list-sidebar"]')
+      || outer.querySelector('[data-sidebar-scroll-container="true"]')
+      || outer.querySelector('.overflow-y-auto');
+  }
+
+  function getUnifiedScrollMetrics(outer) {
+    const inner = getUnifiedInner(outer);
+    const outerMax = Math.max(0, (outer?.scrollHeight || 0) - (outer?.clientHeight || 0));
+    const innerMax = inner ? Math.max(0, inner.scrollHeight - inner.clientHeight) : 0;
+    const totalMax = outerMax + innerMax;
+    const viewportH = outer?.clientHeight || 0;
+    const combinedTop = Math.max(0, Math.min(totalMax, (outer?.scrollTop || 0) + (inner?.scrollTop || 0)));
+    return {
+      inner,
+      outerMax,
+      innerMax,
+      totalMax,
+      viewportH,
+      totalContentH: viewportH + totalMax,
+      combinedTop,
+    };
+  }
+
+  function setCombinedScrollTop(outer, target) {
+    if (!outer) return;
+    const { inner, outerMax, totalMax } = getUnifiedScrollMetrics(outer);
+    const clamped = Math.max(0, Math.min(totalMax, target));
+    if (clamped <= outerMax) {
+      outer.scrollTop = clamped;
+      if (inner && inner.scrollTop !== 0) inner.scrollTop = 0;
+    } else {
+      outer.scrollTop = outerMax;
+      if (inner) inner.scrollTop = clamped - outerMax;
+    }
+  }
+
+  function scheduleUnifiedScrollbarHide(delayMs = 900) {
+    clearTimeout(unifiedSbHideTimer);
+    unifiedSbHideTimer = setTimeout(() => {
+      unifiedSbHideTimer = null;
+      if (!disposed) updateUnifiedScrollbar(false);
+    }, delayMs);
+  }
+
+  function updateUnifiedScrollbar(markActivity = false) {
+    if (disposed || !hasDom() || !unifiedScrollEl || !unifiedSbTrack || !unifiedSbThumb) return;
+    if (markActivity) {
+      unifiedSbShowUntil = Date.now() + 900;
+      scheduleUnifiedScrollbarHide(920);
+    }
+    const outer = unifiedScrollEl;
+    if (!outer.isConnected || outer.getAttribute(UNIFIED_SCROLL_ATTR) !== '1') {
+      unifiedSbTrack.setAttribute('data-visible', 'false');
+      return;
+    }
+    const rect = outer.getBoundingClientRect();
+    const m = getUnifiedScrollMetrics(outer);
+    if (m.totalMax <= 1 || rect.width < 150 || rect.height < 40) {
+      unifiedSbTrack.setAttribute('data-visible', 'false');
+      unifiedSbTrack.setAttribute('data-expanded', 'false');
+      return;
+    }
+    const trackTop = rect.top + 2;
+    const trackH = Math.max(1, rect.height - 4);
+    const trackLeft = Math.max(0, rect.right - 14);
+    unifiedSbTrack.style.top = `${trackTop}px`;
+    unifiedSbTrack.style.left = `${trackLeft}px`;
+    unifiedSbTrack.style.height = `${trackH}px`;
+
+    const thumbH = Math.min(trackH, Math.max(28, Math.round((m.viewportH / Math.max(1, m.totalContentH)) * trackH)));
+    const travel = Math.max(0, trackH - thumbH);
+    const thumbY = m.totalMax > 0 ? Math.round((m.combinedTop / m.totalMax) * travel) : 0;
+    unifiedSbThumb.style.height = `${thumbH}px`;
+    unifiedSbThumb.style.transform = `translate3d(0, ${thumbY}px, 0)`;
+
+    const visible = Boolean(
+      unifiedSbDrag ||
+      unifiedSbHoverOuter ||
+      unifiedSbHoverTrack ||
+      Date.now() < unifiedSbShowUntil,
+    );
+    const expanded = Boolean(unifiedSbDrag || unifiedSbHoverTrack);
+    unifiedSbTrack.setAttribute('data-visible', visible ? 'true' : 'false');
+    unifiedSbTrack.setAttribute('data-expanded', expanded ? 'true' : 'false');
+  }
+
+  function scheduleUnifiedScrollbarSync(markActivity = false) {
+    if (disposed || !hasDom() || !unifiedScrollEl) return;
+    if (markActivity) {
+      unifiedSbShowUntil = Date.now() + 900;
+      scheduleUnifiedScrollbarHide(920);
+    }
+    if (unifiedSbRaf) return;
+    unifiedSbRaf = requestAnimationFrame(() => {
+      unifiedSbRaf = 0;
+      updateUnifiedScrollbar(false);
+    });
+  }
+
+  function onUnifiedScrollEvent() {
+    scheduleUnifiedScrollbarSync(true);
+  }
+
+  function onUnifiedOuterEnter() {
+    unifiedSbHoverOuter = true;
+    scheduleUnifiedScrollbarSync(false);
+  }
+
+  function onUnifiedOuterLeave() {
+    unifiedSbHoverOuter = false;
+    scheduleUnifiedScrollbarHide(120);
+  }
+
+  function onUnifiedWindowResize() {
+    scheduleUnifiedScrollbarSync(false);
+  }
+
+  function onUnifiedSbPointerDown(e) {
+    if (e.button !== 0 || !unifiedScrollEl || !unifiedSbTrack || !unifiedSbThumb) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const m = getUnifiedScrollMetrics(unifiedScrollEl);
+    if (m.totalMax <= 1) return;
+    const trackRect = unifiedSbTrack.getBoundingClientRect();
+    const trackH = Math.max(1, trackRect.height);
+    const thumbH = Math.min(trackH, Math.max(28, Math.round((m.viewportH / Math.max(1, m.totalContentH)) * trackH)));
+    const travel = Math.max(1, trackH - thumbH);
+
+    const onThumb = e.target === unifiedSbThumb || unifiedSbThumb.contains(e.target);
+    let startCombined = m.combinedTop;
+    if (!onThumb) {
+      const desiredY = Math.max(0, Math.min(travel, e.clientY - trackRect.top - thumbH / 2));
+      startCombined = (desiredY / travel) * m.totalMax;
+      setCombinedScrollTop(unifiedScrollEl, startCombined);
+    }
+    unifiedSbDrag = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startCombined,
+      travel,
+      totalMax: m.totalMax,
+    };
+    try { unifiedSbTrack.setPointerCapture(e.pointerId); } catch {}
+    updateUnifiedScrollbar(true);
+  }
+
+  function onUnifiedSbPointerMove(e) {
+    if (!unifiedSbDrag || !unifiedScrollEl) return;
+    const dy = e.clientY - unifiedSbDrag.startY;
+    const nextCombined = unifiedSbDrag.startCombined + (dy / unifiedSbDrag.travel) * unifiedSbDrag.totalMax;
+    setCombinedScrollTop(unifiedScrollEl, nextCombined);
+    updateUnifiedScrollbar(true);
+  }
+
+  function onUnifiedSbPointerUp() {
+    if (!unifiedSbDrag) return;
+    try { unifiedSbTrack?.releasePointerCapture?.(unifiedSbDrag.pointerId); } catch {}
+    unifiedSbDrag = null;
+    updateUnifiedScrollbar(false);
+    if (!unifiedSbHoverOuter && !unifiedSbHoverTrack) scheduleUnifiedScrollbarHide(350);
+  }
+
   function onUnifiedScrollWheel(e) {
     const outer = unifiedScrollEl;
     if (!outer || outer.getAttribute(UNIFIED_SCROLL_ATTR) !== '1') return;
     if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
 
-    const maxOuter = Math.max(0, outer.scrollHeight - outer.clientHeight);
-    if (maxOuter <= 1) return;
+    const m = getUnifiedScrollMetrics(outer);
+    if (m.totalMax <= 1) return;
 
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 32;
-    else if (e.deltaMode === 2) dy *= outer.clientHeight;
+    else if (e.deltaMode === 2) dy *= m.viewportH;
 
-    const inner = outer.querySelector('.overflow-y-auto');
-    if (dy > 0) {
-      if (outer.scrollTop < maxOuter - 0.5) {
-        e.preventDefault();
-        outer.scrollTop = Math.min(maxOuter, outer.scrollTop + dy);
-      } else if (inner && !inner.contains(e.target)) {
-        e.preventDefault();
-        inner.scrollTop = Math.min(Math.max(0, inner.scrollHeight - inner.clientHeight), inner.scrollTop + dy);
-      }
-    } else if (dy < 0) {
-      if (inner && inner.scrollTop > 0.5) {
-        if (!inner.contains(e.target)) {
-          e.preventDefault();
-          inner.scrollTop = Math.max(0, inner.scrollTop + dy);
-        }
-      } else if (outer.scrollTop > 0.5) {
-        e.preventDefault();
-        outer.scrollTop = Math.max(0, outer.scrollTop + dy);
-      }
-    }
+    e.preventDefault();
+    setCombinedScrollTop(outer, m.combinedTop + dy);
+    scheduleUnifiedScrollbarSync(true);
+  }
+
+  function mountUnifiedScrollbar() {
+    if (!hasDom() || unifiedSbTrack) return;
+    const track = document.createElement('div');
+    track.className = SB_TRACK_CLASS;
+    track.setAttribute('data-testid', 'fy1-retitle-unified-scrollbar');
+    track.setAttribute('data-overlay-scrollbar-track', '');
+    track.setAttribute('data-orientation', 'vertical');
+    track.setAttribute('data-visible', 'false');
+    track.setAttribute('data-expanded', 'false');
+    track.setAttribute('aria-hidden', 'true');
+
+    const thumb = document.createElement('div');
+    thumb.className = SB_THUMB_CLASS;
+    thumb.setAttribute('data-testid', 'fy1-retitle-unified-scrollbar-thumb');
+    track.appendChild(thumb);
+
+    track.addEventListener('pointerenter', () => {
+      unifiedSbHoverTrack = true;
+      updateUnifiedScrollbar(false);
+    });
+    track.addEventListener('pointerleave', () => {
+      unifiedSbHoverTrack = false;
+      updateUnifiedScrollbar(false);
+      if (!unifiedSbHoverOuter && !unifiedSbDrag) scheduleUnifiedScrollbarHide(350);
+    });
+    track.addEventListener('pointerdown', onUnifiedSbPointerDown);
+    track.addEventListener('pointermove', onUnifiedSbPointerMove);
+    track.addEventListener('pointerup', onUnifiedSbPointerUp);
+    track.addEventListener('pointercancel', onUnifiedSbPointerUp);
+    track.addEventListener('wheel', onUnifiedScrollWheel, { passive: false });
+
+    document.body.appendChild(track);
+    unifiedSbTrack = track;
+    unifiedSbThumb = thumb;
   }
 
   function detachUnifiedScroll() {
+    clearTimeout(unifiedSbHideTimer);
+    unifiedSbHideTimer = null;
+    if (unifiedSbRaf) {
+      cancelAnimationFrame(unifiedSbRaf);
+      unifiedSbRaf = 0;
+    }
+    unifiedSbDrag = null;
+    unifiedSbHoverOuter = false;
+    unifiedSbHoverTrack = false;
+    unifiedSbShowUntil = 0;
+    try { unifiedSbResizeObs?.disconnect(); } catch {}
+    unifiedSbResizeObs = null;
+    if (unifiedSbTrack) {
+      try { unifiedSbTrack.remove(); } catch {}
+      unifiedSbTrack = null;
+      unifiedSbThumb = null;
+    }
+    if (hasDom()) {
+      window.removeEventListener('resize', onUnifiedWindowResize);
+    }
     if (unifiedScrollEl) {
       try {
         unifiedScrollEl.removeEventListener('wheel', onUnifiedScrollWheel);
+        unifiedScrollEl.removeEventListener('scroll', onUnifiedScrollEvent, true);
+        unifiedScrollEl.removeEventListener('pointerenter', onUnifiedOuterEnter);
+        unifiedScrollEl.removeEventListener('pointerleave', onUnifiedOuterLeave);
         unifiedScrollEl.removeAttribute(UNIFIED_SCROLL_ATTR);
       } catch {}
       unifiedScrollEl = null;
@@ -1784,11 +2042,26 @@
 
   function ensureUnifiedScroll(scrollArea) {
     if (!scrollArea) return;
-    if (unifiedScrollEl === scrollArea && scrollArea.getAttribute(UNIFIED_SCROLL_ATTR) === '1') return;
+    if (unifiedScrollEl === scrollArea && scrollArea.getAttribute(UNIFIED_SCROLL_ATTR) === '1') {
+      if (!unifiedSbTrack) mountUnifiedScrollbar();
+      return;
+    }
     detachUnifiedScroll();
     unifiedScrollEl = scrollArea;
     scrollArea.setAttribute(UNIFIED_SCROLL_ATTR, '1');
     scrollArea.addEventListener('wheel', onUnifiedScrollWheel, { passive: false });
+    scrollArea.addEventListener('scroll', onUnifiedScrollEvent, true);
+    scrollArea.addEventListener('pointerenter', onUnifiedOuterEnter);
+    scrollArea.addEventListener('pointerleave', onUnifiedOuterLeave);
+    window.addEventListener('resize', onUnifiedWindowResize);
+    if (typeof ResizeObserver === 'function') {
+      try {
+        unifiedSbResizeObs = new ResizeObserver(() => scheduleUnifiedScrollbarSync(false));
+        unifiedSbResizeObs.observe(scrollArea);
+      } catch {}
+    }
+    mountUnifiedScrollbar();
+    scheduleUnifiedScrollbarSync(false);
   }
 
   function findRowTargets() {
@@ -2010,6 +2283,7 @@
     if (navWidth > 0 && navWidth < 150) {
       const existing = nav.querySelector(`[${INBOX_HOST_ATTR}]`);
       if (existing) existing.style.display = 'none';
+      scheduleUnifiedScrollbarSync(false);
       return;
     }
 
@@ -2349,6 +2623,7 @@
         hideTooltip(false);
       }
     }
+    scheduleUnifiedScrollbarSync(false);
   }
 
   function renderAll() {
@@ -2431,6 +2706,7 @@
     }
 
     renderInbox();
+    scheduleUnifiedScrollbarSync(false);
   }
 
   function scheduleRender() {
