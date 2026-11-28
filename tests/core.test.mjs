@@ -465,9 +465,9 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
       { id: 'outside-of-project', name: 'Outside of Project' },
     ];
     const summaries = {
-      // 1. Pending confirmation + also unread -> deduplicated to awaiting_confirmation with isUnread=true
+      // 1. Pending confirmation + also unread + pinned -> deduplicated to awaiting_confirmation with isUnread=true & isPinned=true
       'c-confirm': {
-        annotations: { title: '❓ 🐛 支付｜待确认方案', lastUserViewTime: ts(100) },
+        annotations: { title: '❓ 🐛 支付｜待确认方案', lastUserViewTime: ts(100), pinned: true },
         lastModifiedTime: ts(200),
         status: 1,
         trajectoryMetadata: { projectId: 'proj-app' },
@@ -540,6 +540,8 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     assert.deepEqual([...res.items.map(x => x.cid)], ['c-incomplete', 'c-confirm', 'c-cron-pending', 'c-unread']);
     assert.deepEqual({ ...res.counts }, { all: 4, awaiting_confirmation: 1, incomplete: 2, unread: 1 });
     assert.equal(res.items.find(x => x.cid === 'c-confirm').isUnread, true);
+    assert.equal(res.items.find(x => x.cid === 'c-confirm').isPinned, true);
+    assert.equal(res.items.find(x => x.cid === 'c-confirm').isRunning, false);
 
     // Recent sort puts newest unread first
     const recentRes = computeInboxData({
