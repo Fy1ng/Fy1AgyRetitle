@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.4.2';
+  const VERSION = '0.4.3';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -232,7 +232,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        height: 15px;
+        height: 16px;
         padding: 0 4px;
         margin-right: 4px;
         border-radius: 4px;
@@ -334,17 +334,17 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 15px;
-        height: 15px;
-        flex: 0 0 15px;
+        width: 16px;
+        height: 16px;
+        flex: 0 0 16px;
         margin-right: 1px;
         vertical-align: middle;
         pointer-events: none;
         line-height: 1;
       }
       .${ICON_CLASS} > svg {
-        width: 14px;
-        height: 14px;
+        width: 16px;
+        height: 16px;
         display: block;
       }
       [${MASK_ATTR}="1"] {
