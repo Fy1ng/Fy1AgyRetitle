@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.4';
+  const VERSION = '0.6.5';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -129,6 +129,7 @@
   let activeMenuRow = null;
   let activeMenuAnchor = null;
   let suppressAnchorClick = null;
+  let pendingBackdropMoreBtn = null;
   let nativeMenuGuardObs = null;
   let dismissingNativeMenu = false;
   let activeRenamePop = null;
@@ -1799,9 +1800,31 @@
     e.stopImmediatePropagation();
   }
 
+  function resolveRealTarget(e) {
+    const tgt = e.target;
+    if (
+      tgt &&
+      tgt !== document.body &&
+      tgt !== document.documentElement &&
+      !tgt.hasAttribute?.('data-base-ui-inert')
+    ) {
+      return tgt;
+    }
+    if (typeof document.elementsFromPoint === 'function' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+      const stack = document.elementsFromPoint(e.clientX, e.clientY);
+      for (const el of stack) {
+        if (el && !el.hasAttribute?.('data-base-ui-inert') && el !== document.body && el !== document.documentElement) {
+          return el;
+        }
+      }
+    }
+    return tgt;
+  }
+
   function onWindowPointerCapture(e) {
     if (e.type === 'pointerdown') {
       hideTooltip(false);
+      pendingBackdropMoreBtn = null;
       const inMenu = Boolean(activeMenu?.contains?.(e.target) || activeSubmenu?.contains?.(e.target));
       if (activeMenu && !inMenu) {
         if (activeMenuAnchor && activeMenuAnchor.contains(e.target)) {
@@ -1810,8 +1833,31 @@
         closeMenu();
       }
       if (activeRenamePop && !activeRenamePop.contains(e.target)) closeRenamePop();
-    } else if (e.type === 'mouseup' && suppressAnchorClick && !suppressAnchorClick.contains(e.target)) {
-      suppressAnchorClick = null;
+      if (e.button === 0 && e.target?.hasAttribute?.('data-base-ui-inert')) {
+        const under = resolveRealTarget(e);
+        const underMore = under?.closest?.('.fy1-rt-row-btn[data-fy1-act="more"]');
+        if (underMore) pendingBackdropMoreBtn = underMore;
+        return;
+      }
+    } else if (e.type === 'mouseup') {
+      if (suppressAnchorClick && !suppressAnchorClick.contains(e.target)) {
+        suppressAnchorClick = null;
+      }
+      if (e.button === 0 && pendingBackdropMoreBtn) {
+        const btn = pendingBackdropMoreBtn;
+        pendingBackdropMoreBtn = null;
+        const under = resolveRealTarget(e);
+        if (btn.isConnected && (under?.closest?.('.fy1-rt-row-btn[data-fy1-act="more"]') === btn)) {
+          const cid = btn.getAttribute('data-fy1-cid') || '';
+          setTimeout(() => {
+            if (disposed || !btn.isConnected || !cid) return;
+            const meta = buildConversationMenuMeta(cid, '');
+            if (!meta.rawTitle) return;
+            const ownerRow = btn.closest('[data-testid="fy1-retitle-pending-item"]');
+            openConversationMenu(btn, cid, meta, ownerRow);
+          }, 0);
+        }
+      }
     }
     if (e.target?.closest?.(`.${ATT_CLASS}`) || e.target?.closest?.('.fy1-rt-row-btn')) {
       if (e.type === 'pointerdown') dismissNativeMenus();
@@ -1881,7 +1927,8 @@
     if (activeMenu && !inOwnMenu) closeMenu();
     if (activeRenamePop && !activeRenamePop.contains(e.target)) closeRenamePop();
 
-    const pill = e.target?.closest?.(`.${ATT_CLASS}`);
+    const realTarget = resolveRealTarget(e);
+    const pill = realTarget?.closest?.(`.${ATT_CLASS}`);
     if (pill) {
       // Runs on window capture phase BEFORE React #root's onContextMenuCapture on native sidebar rows!
       swallowEvent(e);
@@ -1899,7 +1946,7 @@
       return;
     }
 
-    const customRow = e.target?.closest?.('[data-testid="fy1-retitle-pending-item"],[data-testid="agy-sidebar-running-item"]');
+    const customRow = realTarget?.closest?.('[data-testid="fy1-retitle-pending-item"],[data-testid="agy-sidebar-running-item"]');
     if (customRow) {
       const cid = customRow.getAttribute('data-conversation-id') || '';
       if (!cid || cid === '__preview__') return;
