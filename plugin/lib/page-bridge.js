@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.4.3';
+  const VERSION = '0.4.4';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -63,6 +63,8 @@
   };
 
   let observer = null;
+  let titlebarObserver = null;
+  let titlebarRoot = null;
   let storeUnsub = null;
   let storeTimer = null;
   let routerUnsub = null;
@@ -347,13 +349,19 @@
         height: 16px;
         display: block;
       }
+      [data-testid="breadcrumb-segment"] > .${ATT_CLASS} {
+        margin-right: 5px;
+      }
+      [data-testid="breadcrumb-segment"] > .${ICON_CLASS} {
+        margin-right: 4px;
+      }
       [${MASK_ATTR}="1"] {
         text-indent: var(--fy1-rt-indent, -1.55em) !important;
       }
 
-      /* Top sidebar pending & unread inbox group */
+      /* Top sidebar pending & unread inbox group (mounted below native divider, 16px gap to next section) */
       .fy1-rt-inbox-host {
-        padding: 4px 8px 0;
+        padding: 12px 8px 4px;
         flex-shrink: 0;
         width: 100%;
         min-width: 0;
@@ -363,8 +371,7 @@
         display: flex;
         flex-direction: column;
         gap: 3px;
-        padding: 4px 0 6px;
-        border-top: 1px solid color-mix(in srgb, var(--border, ${sepColor}) 55%, transparent);
+        padding: 0;
         width: 100%;
         min-width: 0;
       }
@@ -845,15 +852,103 @@
     }
   }
 
-  function positionMenu(menu, anchorEl) {
+  async function toggleConversationPinned(cid, nextPinned) {
+    if (!cid) return false;
+    const svc = getService();
+    if (!svc) return false;
+    try {
+      await svc.updateConversationAnnotations([cid], { pinned: Boolean(nextPinned) }, true);
+      scheduleRender();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function archiveConversation(cid) {
+    if (!cid) return false;
+    const svc = getService();
+    if (!svc) return false;
+    try {
+      await svc.updateConversationAnnotations([cid], { archived: true }, true);
+      scheduleRender();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function copyTitleToClipboard(rawTitle) {
+    const clean = leadingPrefixes(rawTitle).cleanBody || leadingPrefixes(rawTitle).restWithoutAttention || String(rawTitle || '').trim();
+    if (!clean) return;
+    try { void navigator.clipboard?.writeText?.(clean); } catch {}
+  }
+
+  function buildConversationMenuMeta(cid, fallbackTitle = '') {
+    const st = getStore()?.getState?.() || {};
+    const summaries = st.trajectorySummaries?.summaries || {};
+    const s = cid ? summaries[cid] : null;
+    const rawTitle = String(s?.annotations?.title || s?.summary || fallbackTitle || '').trim();
+    const lead = leadingPrefixes(rawTitle);
+    const modMs = tsToMs(s?.lastModifiedTime);
+    const viewMs = Math.max(tsToMs(s?.annotations?.lastUserViewTime), optimisticReadAt.get(cid) || 0);
+    const isRunning = Number(s?.status) === 2 || Boolean(s?.hasActivity);
+    const isCurrent = Boolean(cid && cid === currentConversationId());
+    const projectId = String(s?.trajectoryMetadata?.projectId || s?.projectId || '');
+    const projEntry = (st.sidebarProjects?.projects || []).find(p => p?.id === projectId);
+    const projectName = projEntry?.name || '';
+    const displayProject = (!projectName || projectId === 'outside-of-project') ? '' : projectName;
+    const projectKey = displayProject || (projectId || '');
+    const projectLabel = displayProject || (projectId === 'outside-of-project' ? '未分组会话' : projectId);
+    const ignoredSet = new Set(
+      (Array.isArray(state.sidebarInbox?.ignoredProjects) ? state.sidebarInbox.ignoredProjects : [])
+        .map(x => String(x || '').trim().toLowerCase())
+        .filter(Boolean),
+    );
+    const isProjectIgnored = Boolean(
+      (projectId && ignoredSet.has(projectId.toLowerCase())) ||
+      (projectName && ignoredSet.has(projectName.toLowerCase())),
+    );
+    const isUnread = Boolean(
+      state.sidebarInbox?.includeUnread !== false &&
+      !isRunning &&
+      !isCurrent &&
+      modMs > 0 &&
+      modMs > viewMs,
+    );
+    return {
+      rawTitle,
+      attention: lead.attention,
+      isPinned: Boolean(s?.annotations?.pinned),
+      isUnread,
+      modMs,
+      projectId,
+      projectKey,
+      projectLabel,
+      isProjectIgnored,
+    };
+  }
+
+  function positionMenu(menu, anchorOrPoint) {
     document.body.appendChild(menu);
-    const rect = anchorEl.getBoundingClientRect();
-    const mw = menu.offsetWidth || 140;
-    const mh = menu.offsetHeight || 110;
-    const left = Math.min(Math.max(6, rect.left), Math.max(6, window.innerWidth - mw - 6));
-    const top = rect.bottom + mh + 6 <= window.innerHeight
-      ? rect.bottom + 4
-      : Math.max(6, rect.top - mh - 4);
+    const mw = menu.offsetWidth || 156;
+    const mh = menu.offsetHeight || 120;
+    let left;
+    let top;
+    if (anchorOrPoint && typeof anchorOrPoint.getBoundingClientRect === 'function') {
+      const rect = anchorOrPoint.getBoundingClientRect();
+      left = Math.min(Math.max(6, rect.left), Math.max(6, window.innerWidth - mw - 6));
+      top = rect.bottom + mh + 6 <= window.innerHeight
+        ? rect.bottom + 4
+        : Math.max(6, rect.top - mh - 4);
+    } else {
+      const x = Number(anchorOrPoint?.x ?? 12);
+      const y = Number(anchorOrPoint?.y ?? 12);
+      left = Math.min(Math.max(6, x), Math.max(6, window.innerWidth - mw - 6));
+      top = y + mh + 8 <= window.innerHeight
+        ? y + 2
+        : Math.max(6, y - mh - 2);
+    }
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     activeMenu = menu;
@@ -892,7 +987,7 @@
     return btn;
   }
 
-  function openStateMenu(anchorEl, cid, currentText, currentState, extra = {}) {
+  function openStateMenu(anchorOrPoint, cid, currentText, currentState, extra = {}) {
     closeMenu();
     ensureStyle();
     const menu = document.createElement('div');
@@ -930,18 +1025,36 @@
       }));
     }
 
+    if (extra.showConvActions) {
+      const sep = document.createElement('div');
+      sep.className = `${MENU_CLASS}-sep`;
+      menu.appendChild(sep);
+      menu.appendChild(createMenuItem({
+        label: extra.isPinned ? '取消置顶' : '置顶会话',
+        onClick: () => { void toggleConversationPinned(cid, !extra.isPinned); },
+      }));
+      menu.appendChild(createMenuItem({
+        label: '归档会话',
+        onClick: () => { void archiveConversation(cid); },
+      }));
+      menu.appendChild(createMenuItem({
+        label: '复制标题',
+        onClick: () => { copyTitleToClipboard(currentText); },
+      }));
+    }
+
     if (extra.projectKey) {
       const sep = document.createElement('div');
       sep.className = `${MENU_CLASS}-sep`;
       menu.appendChild(sep);
       const disp = extra.projectLabel || extra.projectKey;
       menu.appendChild(createMenuItem({
-        label: `忽略「${disp}」未读`,
-        onClick: () => { toggleIgnoredUnreadProject(extra.projectKey, true); },
+        label: extra.isProjectIgnored ? `恢复「${disp}」未读` : `忽略「${disp}」未读`,
+        onClick: () => { toggleIgnoredUnreadProject(extra.projectKey, !extra.isProjectIgnored); },
       }));
     }
 
-    positionMenu(menu, anchorEl);
+    positionMenu(menu, anchorOrPoint);
   }
 
   function openIgnoredProjectsMenu(anchorEl) {
@@ -962,9 +1075,87 @@
     positionMenu(menu, anchorEl);
   }
 
-  function onGlobalPointerDown(e) {
-    if (activeMenu && !activeMenu.contains(e.target)) {
+  function fallbackTitleForPill(pill) {
+    const titleSpan = pill?.parentElement?.querySelector?.('span.truncate, .pt-run-title, .fy1-rt-inbox-title');
+    return (titleSpan?.textContent || '').trim();
+  }
+
+  function swallowEvent(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+  }
+
+  function onWindowPointerCapture(e) {
+    if (e.type === 'pointerdown' && activeMenu && !activeMenu.contains(e.target)) {
       closeMenu();
+    }
+    const pill = e.target?.closest?.(`.${ATT_CLASS}`);
+    if (pill) {
+      swallowEvent(e);
+    }
+  }
+
+  function onWindowClickCapture(e) {
+    const pill = e.target?.closest?.(`.${ATT_CLASS}`);
+    if (!pill) return;
+    swallowEvent(e);
+    closeMenu();
+    const cid = pill.getAttribute('data-fy1-cid') || '';
+    const curState = pill.getAttribute('data-fy1-att') || 'done';
+    if (!cid) return;
+    const meta = buildConversationMenuMeta(cid, fallbackTitleForPill(pill));
+    if (!meta.rawTitle) return;
+    if (curState === 'unread') {
+      void markConversationsRead({ cid, modMs: meta.modMs });
+      return;
+    }
+    const nextState = curState === 'done' ? 'awaiting_confirmation' : 'done';
+    void setRowAttention(cid, meta.rawTitle, nextState, {
+      alsoMarkRead: Boolean(nextState === 'done' && meta.isUnread),
+      modMs: meta.modMs,
+    });
+  }
+
+  function onWindowContextMenuCapture(e) {
+    const pill = e.target?.closest?.(`.${ATT_CLASS}`);
+    if (pill) {
+      // Runs on window capture phase BEFORE React #root's onContextMenuCapture on native sidebar rows!
+      swallowEvent(e);
+      const cid = pill.getAttribute('data-fy1-cid') || '';
+      if (!cid) return;
+      const meta = buildConversationMenuMeta(cid, fallbackTitleForPill(pill));
+      if (!meta.rawTitle) return;
+      const inManagedGroup = Boolean(pill.closest?.('[data-testid="fy1-retitle-pending-item"],[data-testid="agy-sidebar-running-item"]'));
+      openStateMenu({ x: e.clientX, y: e.clientY }, cid, meta.rawTitle, meta.attention, {
+        isUnread: meta.isUnread,
+        modMs: meta.modMs,
+        projectKey: meta.projectKey,
+        projectLabel: meta.projectLabel,
+        isProjectIgnored: meta.isProjectIgnored,
+        showConvActions: inManagedGroup,
+        isPinned: meta.isPinned,
+      });
+      return;
+    }
+
+    const customRow = e.target?.closest?.('[data-testid="fy1-retitle-pending-item"],[data-testid="agy-sidebar-running-item"]');
+    if (customRow) {
+      const cid = customRow.getAttribute('data-conversation-id') || '';
+      if (!cid || cid === '__preview__') return;
+      swallowEvent(e);
+      const titleEl = customRow.querySelector('.fy1-rt-inbox-title, .pt-run-title');
+      const meta = buildConversationMenuMeta(cid, (titleEl?.textContent || '').trim());
+      if (!meta.rawTitle) return;
+      openStateMenu({ x: e.clientX, y: e.clientY }, cid, meta.rawTitle, meta.attention, {
+        isUnread: meta.isUnread,
+        modMs: meta.modMs,
+        projectKey: meta.projectKey,
+        projectLabel: meta.projectLabel,
+        isProjectIgnored: meta.isProjectIgnored,
+        showConvActions: true,
+        isPinned: meta.isPinned,
+      });
     }
   }
 
@@ -974,42 +1165,6 @@
 
   function onGlobalScroll() {
     if (activeMenu) closeMenu();
-  }
-
-  function bindPillInteractions(attPill) {
-    if (attPill.dataset.fy1Bound === '1') return;
-    attPill.dataset.fy1Bound = '1';
-
-    const swallow = e => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-    };
-    attPill.addEventListener('pointerdown', swallow, true);
-    attPill.addEventListener('mousedown', swallow, true);
-    attPill.addEventListener('mouseup', swallow, true);
-
-    attPill.addEventListener('click', e => {
-      swallow(e);
-      closeMenu();
-      const cid = attPill.getAttribute('data-fy1-cid') || '';
-      const curState = attPill.getAttribute('data-fy1-att') || 'done';
-      const titleSpan = attPill.parentElement?.querySelector?.('span.truncate, .pt-run-title');
-      const currentText = (titleSpan?.textContent || '').trim();
-      if (!cid || !currentText) return;
-      const nextState = curState === 'done' ? 'awaiting_confirmation' : 'done';
-      void setRowAttention(cid, currentText, nextState);
-    }, true);
-
-    attPill.addEventListener('contextmenu', e => {
-      swallow(e);
-      const cid = attPill.getAttribute('data-fy1-cid') || '';
-      const curState = attPill.getAttribute('data-fy1-att') || 'done';
-      const titleSpan = attPill.parentElement?.querySelector?.('span.truncate, .pt-run-title');
-      const currentText = (titleSpan?.textContent || '').trim();
-      if (!cid || !currentText) return;
-      openStateMenu(attPill, cid, currentText, curState);
-    }, true);
   }
 
   function findRowTargets() {
@@ -1032,6 +1187,37 @@
       if (cid && titleSpan && container) {
         targets.push({ cid, container, titleSpan });
       }
+    }
+
+    // Top conversation breadcrumb title bar
+    const activeCid = currentConversationId();
+    const summaries = getStore()?.getState?.()?.trajectorySummaries?.summaries || {};
+    for (const seg of document.querySelectorAll('[data-testid="breadcrumb-segment"][aria-label^="Conversation:"]')) {
+      const titleSpan = seg.querySelector(':scope > span.truncate') || seg.querySelector('span.truncate');
+      if (!titleSpan || seg.querySelector('input, textarea')) {
+        clearRow(seg, titleSpan);
+        continue;
+      }
+      const segText = (titleSpan.textContent || '').trim();
+      let cid = '';
+      if (activeCid) {
+        const activeEntry = summaries[activeCid];
+        const activeTitle = String(activeEntry?.annotations?.title || activeEntry?.summary || '').trim();
+        if (!activeTitle || activeTitle === segText) {
+          cid = activeCid;
+        }
+      }
+      if (!cid && segText) {
+        for (const [id, entry] of Object.entries(summaries)) {
+          if (entry?.parentConversationId || entry?.trajectoryMetadata?.parentConversationId) continue;
+          const t = String(entry?.annotations?.title || entry?.summary || '').trim();
+          if (t === segText) {
+            cid = id;
+            break;
+          }
+        }
+      }
+      targets.push({ cid, container: seg, titleSpan });
     }
 
     return targets;
@@ -1170,15 +1356,15 @@
     let host = nav.querySelector(`:scope > [${INBOX_HOST_ATTR}]`);
     const scrollArea = [...nav.children].find(ch => ch.classList?.contains('overflow-y-auto'));
     if (!scrollArea) return null;
-    const prev = scrollArea.previousElementSibling;
-    const insertBeforeEl = (prev && prev.classList?.contains('h-px')) ? prev : scrollArea;
+    // Mount directly below the native h-px divider and above scrollArea so the vertical gap
+    // between 待处理 and 置顶会话 matches the native 16px section spacing exactly.
     if (!host) {
       host = document.createElement('div');
       host.className = 'fy1-rt-inbox-host';
       host.setAttribute(INBOX_HOST_ATTR, '1');
-      nav.insertBefore(host, insertBeforeEl);
-    } else if (host.nextElementSibling !== insertBeforeEl) {
-      nav.insertBefore(host, insertBeforeEl);
+      nav.insertBefore(host, scrollArea);
+    } else if (host.nextElementSibling !== scrollArea) {
+      nav.insertBefore(host, scrollArea);
     }
     return host;
   }
@@ -1390,43 +1576,15 @@
         const top = document.createElement('div');
         top.className = 'fy1-rt-inbox-top';
 
-        // Leftmost clickable status pill (never collides with native right-side hover actions)
+        // Leftmost clickable status pill (handled via window capture listener)
         const meta = ATTENTION_META[item.kind] || ATTENTION_META.unread;
         const pill = document.createElement('span');
         pill.setAttribute('role', 'button');
         pill.className = `${ATT_CLASS} ${meta.cls}`;
         pill.textContent = meta.label;
         pill.title = meta.tooltip;
-
-        const swallow = e => {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-        };
-        pill.addEventListener('pointerdown', swallow, true);
-        pill.addEventListener('mousedown', swallow, true);
-        pill.addEventListener('mouseup', swallow, true);
-        pill.addEventListener('click', e => {
-          swallow(e);
-          closeMenu();
-          if (item.kind === 'unread') {
-            void markConversationsRead({ cid: item.cid, modMs: item.modMs });
-          } else {
-            void setRowAttention(item.cid, item.rawTitle, 'done', {
-              alsoMarkRead: item.isUnread,
-              modMs: item.modMs,
-            });
-          }
-        }, true);
-        pill.addEventListener('contextmenu', e => {
-          swallow(e);
-          openStateMenu(pill, item.cid, item.rawTitle, item.attention, {
-            isUnread: item.isUnread,
-            modMs: item.modMs,
-            projectKey: item.projectKey,
-            projectLabel: item.projectLabel,
-          });
-        }, true);
+        pill.setAttribute('data-fy1-cid', item.cid);
+        pill.setAttribute('data-fy1-att', meta.id);
         top.appendChild(pill);
 
         // Category / Tech vector icon
@@ -1487,7 +1645,10 @@
     const active = state.enabled && state.mode !== 'emoji_only';
     const targets = findRowTargets();
 
-    if (state.enabled) ensureStyle();
+    if (state.enabled) {
+      ensureStyle();
+      ensureTitlebarObserver();
+    }
 
     if (!active) {
       closeMenu();
@@ -1506,7 +1667,7 @@
           continue;
         }
 
-        // 1. Clickable attention pill (leftmost before icon)
+        // 1. Clickable attention pill (leftmost before icon; handled via window capture listener)
         let attPill = container.querySelector(`:scope > .${ATT_CLASS}`);
         if (attMeta) {
           if (!attPill) {
@@ -1514,7 +1675,6 @@
             attPill.setAttribute('role', 'button');
             container.insertBefore(attPill, container.querySelector(`:scope > .${ICON_CLASS}`) || titleSpan);
           }
-          bindPillInteractions(attPill);
           const nextClass = `${ATT_CLASS} ${attMeta.cls}`;
           if (attPill.className !== nextClass) attPill.className = nextClass;
           if (attPill.textContent !== attMeta.label) attPill.textContent = attMeta.label;
@@ -1596,8 +1756,34 @@
     }
   }
 
+  function ensureTitlebarObserver() {
+    if (disposed || !hasDom()) return;
+    const tb = document.querySelector('[class*="titlebar"]')?.parentElement
+      || document.querySelector('[data-testid="breadcrumb-segment"]')?.closest?.('.shrink-0')
+      || null;
+    if (!tb) return;
+    if (titlebarObserver && titlebarRoot === tb) return;
+    try { titlebarObserver?.disconnect(); } catch {}
+    titlebarRoot = tb;
+    titlebarObserver = new MutationObserver(mutations => {
+      for (const m of mutations) {
+        const tgt = m.target;
+        if (
+          tgt?.classList?.contains?.(ICON_CLASS) ||
+          tgt?.classList?.contains?.(ATT_CLASS) ||
+          tgt?.classList?.contains?.(MENU_CLASS)
+        ) continue;
+        scheduleRender();
+        break;
+      }
+    });
+    titlebarObserver.observe(tb, { childList: true, subtree: true, characterData: true });
+  }
+
   function startObserver() {
-    if (observer || disposed || !hasDom()) return;
+    if (disposed || !hasDom()) return;
+    ensureTitlebarObserver();
+    if (observer) return;
     const root = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document.body;
     if (!root) return;
     observer = new MutationObserver(mutations => {
@@ -1697,7 +1883,11 @@
   }
 
   if (hasDom()) {
-    document.addEventListener('pointerdown', onGlobalPointerDown, true);
+    window.addEventListener('pointerdown', onWindowPointerCapture, true);
+    window.addEventListener('mousedown', onWindowPointerCapture, true);
+    window.addEventListener('mouseup', onWindowPointerCapture, true);
+    window.addEventListener('click', onWindowClickCapture, true);
+    window.addEventListener('contextmenu', onWindowContextMenuCapture, true);
     document.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('scroll', onGlobalScroll, true);
   }
@@ -1712,7 +1902,11 @@
     if (storeUnsub) { try { storeUnsub(); } catch {} storeUnsub = null; }
     if (routerUnsub) { try { routerUnsub(); } catch {} routerUnsub = null; }
     if (hasDom()) {
-      document.removeEventListener('pointerdown', onGlobalPointerDown, true);
+      window.removeEventListener('pointerdown', onWindowPointerCapture, true);
+      window.removeEventListener('mousedown', onWindowPointerCapture, true);
+      window.removeEventListener('mouseup', onWindowPointerCapture, true);
+      window.removeEventListener('click', onWindowClickCapture, true);
+      window.removeEventListener('contextmenu', onWindowContextMenuCapture, true);
       document.removeEventListener('keydown', onGlobalKeyDown, true);
       window.removeEventListener('scroll', onGlobalScroll, true);
       if (rafId) {
@@ -1721,6 +1915,9 @@
       }
       try { observer?.disconnect(); } catch {}
       observer = null;
+      try { titlebarObserver?.disconnect(); } catch {}
+      titlebarObserver = null;
+      titlebarRoot = null;
       removeInboxHost();
       for (const el of document.querySelectorAll(`.${ATT_CLASS}`)) el.remove();
       for (const el of document.querySelectorAll(`.${ICON_CLASS}`)) el.remove();
