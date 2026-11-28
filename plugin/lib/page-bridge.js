@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.4.1';
+  const VERSION = '0.4.2';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -151,29 +151,40 @@
   }
 
   function sampleNativeTypography(dark) {
-    const fallback = {
+    const out = {
       fontSize: '14px',
       fontWeight: '350',
       lineHeight: '20px',
       color: dark ? '#E4E4E7' : '#3F3F46',
       mutedColor: dark ? '#A1A1AA' : '#71717A',
+      secFontSize: '12px',
+      secFontWeight: '450',
+      secLineHeight: '16px',
+      secColor: dark ? '#F4F4F5' : 'rgb(10, 10, 12)',
+      secOpacity: '0.5',
     };
-    if (!hasDom()) return fallback;
+    if (!hasDom()) return out;
     try {
       const nav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
       const nativeTitle = nav?.querySelector('[data-testid="conversation-row-sidebar"] span.truncate');
-      if (!nativeTitle) return fallback;
-      const cs = getComputedStyle(nativeTitle);
-      return {
-        fontSize: cs.fontSize || fallback.fontSize,
-        fontWeight: cs.fontWeight || fallback.fontWeight,
-        lineHeight: cs.lineHeight || fallback.lineHeight,
-        color: cs.color || fallback.color,
-        mutedColor: fallback.mutedColor,
-      };
-    } catch {
-      return fallback;
-    }
+      if (nativeTitle) {
+        const cs = getComputedStyle(nativeTitle);
+        out.fontSize = cs.fontSize || out.fontSize;
+        out.fontWeight = cs.fontWeight || out.fontWeight;
+        out.lineHeight = cs.lineHeight || out.lineHeight;
+        out.color = cs.color || out.color;
+      }
+      const secHeading = nav?.querySelector('[data-testid="section-header"] h2');
+      if (secHeading) {
+        const scs = getComputedStyle(secHeading);
+        out.secFontSize = scs.fontSize || out.secFontSize;
+        out.secFontWeight = scs.fontWeight || out.secFontWeight;
+        out.secLineHeight = scs.lineHeight || out.secLineHeight;
+        out.secColor = scs.color || out.secColor;
+        out.secOpacity = scs.opacity || out.secOpacity;
+      }
+    } catch {}
+    return out;
   }
 
   function ensureStyle() {
@@ -181,7 +192,7 @@
     const dark = isDarkSurface();
     const maxH = Math.max(80, Math.min(800, Number(state.sidebarInbox?.maxHeightPx || 220)));
     const typo = sampleNativeTypography(dark);
-    const styleKey = `${dark ? 'D' : 'L'}|${maxH}|${typo.fontSize}|${typo.fontWeight}|${typo.lineHeight}|${typo.color}`;
+    const styleKey = `${dark ? 'D' : 'L'}|${maxH}|${typo.fontSize}|${typo.fontWeight}|${typo.lineHeight}|${typo.color}|${typo.secFontSize}|${typo.secFontWeight}|${typo.secColor}|${typo.secOpacity}`;
     let style = document.querySelector(`style[${STYLE_ATTR}]`);
     if (style && lastStyleKey === styleKey) return;
     lastStyleKey = styleKey;
@@ -360,37 +371,45 @@
       .fy1-rt-inbox-head {
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 4px;
+        padding: 4px 6px 4px 8px;
         min-height: 24px;
+        box-sizing: border-box;
       }
       .fy1-rt-inbox-toggle {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 2px;
         min-width: 0;
-        flex: 1;
-        padding: 3px 6px;
+        flex: 0 1 auto;
+        padding: 0;
         border: 0;
-        border-radius: 7px;
+        border-radius: 4px;
         background: transparent;
-        color: var(--muted-foreground, ${typo.mutedColor});
+        color: ${typo.secColor};
+        opacity: ${typo.secOpacity};
         font: inherit;
-        font-size: ${typo.fontSize};
-        font-weight: ${typo.fontWeight};
-        line-height: ${typo.lineHeight};
+        font-size: ${typo.secFontSize};
+        font-weight: ${typo.secFontWeight};
+        line-height: ${typo.secLineHeight};
         cursor: pointer;
         text-align: left;
-        transition: color 130ms ease, background-color 130ms ease;
+        user-select: none;
+        transition: opacity 140ms ease;
       }
       .fy1-rt-inbox-toggle:hover {
-        color: ${typo.color};
-        background: ${tabHoverBg};
+        opacity: 0.78;
       }
       .fy1-rt-inbox-chev {
         width: 14px;
         height: 14px;
         flex: 0 0 14px;
-        transition: transform 140ms ease;
+        opacity: 0.5;
+        transition: opacity 150ms ease, transform 150ms ease;
+      }
+      .fy1-rt-inbox-toggle:hover .fy1-rt-inbox-chev {
+        opacity: 0.85;
       }
       .fy1-rt-inbox-toggle[aria-expanded="true"] .fy1-rt-inbox-chev {
         transform: rotate(90deg);
@@ -399,16 +418,24 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 18px;
-        height: 17px;
+        margin-left: 4px;
+        min-width: 16px;
+        height: 15px;
         padding: 0 5px;
         border-radius: 9999px;
         background: ${tabActiveBg};
-        color: var(--muted-foreground, ${typo.mutedColor});
+        color: ${typo.secColor};
         font-size: 11px;
-        font-weight: ${typo.fontWeight};
+        font-weight: ${typo.secFontWeight};
         line-height: 1;
         font-variant-numeric: tabular-nums;
+      }
+      .fy1-rt-inbox-head-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: auto;
+        flex: 0 0 auto;
       }
       .fy1-rt-inbox-action {
         border: 0;
@@ -1238,8 +1265,8 @@
     toggle.setAttribute('aria-expanded', String(!inboxCollapsed));
     toggle.setAttribute('data-testid', 'fy1-retitle-pending-toggle');
     toggle.innerHTML =
-      '<svg class="fy1-rt-inbox-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>' +
       '<span class="truncate">待处理</span>' +
+      '<svg class="fy1-rt-inbox-chev" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z"/></svg>' +
       `<span class="fy1-rt-inbox-count">${counts.all}</span>`;
     toggle.addEventListener('click', () => {
       inboxCollapsed = !inboxCollapsed;
@@ -1248,6 +1275,9 @@
       renderInbox();
     });
     head.appendChild(toggle);
+
+    const headActions = document.createElement('div');
+    headActions.className = 'fy1-rt-inbox-head-actions';
 
     if (ignoredCount > 0) {
       const ignBtn = document.createElement('button');
@@ -1260,7 +1290,7 @@
         e.stopPropagation();
         openIgnoredProjectsMenu(ignBtn);
       });
-      head.appendChild(ignBtn);
+      headActions.appendChild(ignBtn);
     }
 
     const unreadItems = items.filter(it => it.kind === 'unread');
@@ -1290,7 +1320,11 @@
           renderInbox();
         }
       });
-      head.appendChild(readAllBtn);
+      headActions.appendChild(readAllBtn);
+    }
+
+    if (headActions.childElementCount > 0) {
+      head.appendChild(headActions);
     }
 
     section.appendChild(head);
