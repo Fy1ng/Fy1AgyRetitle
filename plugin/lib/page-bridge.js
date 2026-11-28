@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.5.1';
+  const VERSION = '0.5.2';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -1074,7 +1074,10 @@
     }
     tooltipTimer = setTimeout(() => {
       tooltipTimer = null;
-      if (tooltipTargetEl === rowEl) showTooltipForRow(rowEl);
+      const target = (cid && tooltipCid === cid && tooltipTargetEl?.isConnected)
+        ? tooltipTargetEl
+        : (tooltipTargetEl === rowEl ? rowEl : null);
+      if (target) showTooltipForRow(target);
     }, TOOLTIP_DELAY_MS);
   }
 
