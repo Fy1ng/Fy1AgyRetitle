@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.5';
+  const VERSION = '0.6.6';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -458,6 +458,12 @@
         height: 16px;
         display: block;
       }
+      /* Prevent third-party running-row spinner hiders (e.g. agy-powertools matching 4+ rect/circle/ellipse SVGs) from hiding our icon */
+      html[data-agy-sb-hide-spinner] .agy-sidebar-row[data-agy-sb-running] span.${ICON_CLASS} > svg[data-agy-sb-native-spinner],
+      html[data-agy-sb-hide-spinner] [data-agy-sb-subtask-active] span.${ICON_CLASS} > svg[data-agy-sb-native-spinner],
+      html span.${ICON_CLASS} > svg[data-agy-sb-native-spinner] {
+        display: block !important;
+      }
       [data-testid="breadcrumb-segment"] > .${ATT_CLASS} {
         margin-right: 5px;
       }
@@ -771,10 +777,11 @@
 
   function buildSvgHtml(spec) {
     if (!spec?.svg) return '';
+    const style = `color:${spec.color || 'currentColor'};display:block!important`;
     if (spec.fill) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" style="color:${spec.color || 'currentColor'}">${spec.svg}</svg>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" style="${style}">${spec.svg}</svg>`;
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:${spec.color || 'currentColor'}">${spec.svg}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="${style}">${spec.svg}</svg>`;
   }
 
   function resolveSpecForRow(conversationId, lead) {

@@ -585,6 +585,11 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     });
     assert.equal(afterRead.counts.unread, 0);
     assert.equal(afterRead.items.some(x => x.cid === 'c-unread'), false);
+
+    // Regression guard: category/tech SVG icons (e.g. 4-rect design/windows/docker/react/ui icons)
+    // must remain visible even if a third-party running-row monitor tags them with data-agy-sb-native-spinner
+    assert.match(bridgeSrc, /display:block!important/);
+    assert.match(bridgeSrc, /\[data-agy-sb-native-spinner\]\s*\{\s*display:\s*block\s*!important;/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
