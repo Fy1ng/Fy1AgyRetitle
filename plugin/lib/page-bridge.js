@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.8';
+  const VERSION = '0.6.9';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -156,6 +156,9 @@
   let inboxCollapsed = false;
   let inboxFilter = 'all';
   let inboxShowAll = false;
+  let retainedUnreadCid = '';
+  let retainedUnreadEntered = false;
+  let retainedUnreadPendingUntil = 0;
   try {
     inboxCollapsed = globalThis.localStorage?.getItem(LS_COLLAPSED) === '1';
     const savedFilter = globalThis.localStorage?.getItem(LS_FILTER) || 'all';
@@ -1109,6 +1112,12 @@
     return { $typeName: 'google.protobuf.Timestamp', seconds: sec, nanos };
   }
 
+  function clearRetainedUnread() {
+    retainedUnreadCid = '';
+    retainedUnreadEntered = false;
+    retainedUnreadPendingUntil = 0;
+  }
+
   async function markConversationsRead(entries) {
     const list = (Array.isArray(entries) ? entries : [entries]).filter(e => e?.cid);
     if (!list.length) return false;
@@ -1118,6 +1127,9 @@
     const maxMod = list.reduce((m, e) => Math.max(m, Number(e.modMs || 0)), 0);
     const tsMs = Math.max(Date.now(), maxMod + 1000);
     const cids = list.map(e => e.cid);
+    if (retainedUnreadCid && cids.includes(retainedUnreadCid)) {
+      clearRetainedUnread();
+    }
     for (const cid of cids) optimisticReadAt.set(cid, tsMs);
     scheduleRender();
 
@@ -1244,6 +1256,7 @@
     if (!cid) return false;
     const svc = getService();
     if (!svc) return false;
+    if (retainedUnreadCid === cid) clearRetainedUnread();
     try {
       await svc.updateConversationAnnotations([cid], { archived: true }, true);
       scheduleRender();
@@ -1288,6 +1301,7 @@
     if (!cid) return false;
     const svc = getService();
     if (!svc || typeof svc.deleteCascadeTrajectory !== 'function') return false;
+    if (retainedUnreadCid === cid) clearRetainedUnread();
     try {
       await svc.deleteCascadeTrajectory(cid);
       scheduleRender();
@@ -2570,6 +2584,7 @@
     inboxConfig = state.sidebarInbox,
     attentionEnabled = state.attentionEnabled,
     readOverrides = optimisticReadAt,
+    retainedUnreadId = '',
   } = {}) {
     const cfg = inboxConfig || {};
     const includeUnread = cfg.includeUnread !== false;
@@ -2619,8 +2634,17 @@
         !isIgnoredProject &&
         (markedUnread || (!isCurrent && modMs > 0 && modMs > viewMs)),
       );
+      const isRetainedUnread = Boolean(
+        includeUnread &&
+        !isPendingAttention &&
+        !isUnread &&
+        !isIgnoredProject &&
+        retainedUnreadId &&
+        cid === retainedUnreadId &&
+        isCurrent,
+      );
 
-      if (!isPendingAttention && !isUnread) continue;
+      if (!isPendingAttention && !isUnread && !isRetainedUnread) continue;
 
       const kind = isPendingAttention ? lead.attention : 'unread';
       items.push({
@@ -2629,6 +2653,7 @@
         attention: lead.attention,
         isPendingAttention,
         isUnread,
+        isRetainedUnread,
         isPinned: Boolean(s.annotations?.pinned),
         isCloud: Boolean(s.cloud),
         isRunning,
@@ -2664,20 +2689,23 @@
     let confirm = 0;
     let incomplete = 0;
     let unread = 0;
+    let retainedUnreadCount = 0;
     for (const it of items) {
       if (it.kind === 'awaiting_confirmation') confirm++;
       else if (it.kind === 'incomplete') incomplete++;
+      else if (it.isRetainedUnread) retainedUnreadCount++;
       else unread++;
     }
 
     return {
       items,
       counts: {
-        all: items.length,
+        all: confirm + incomplete + unread,
         awaiting_confirmation: confirm,
         incomplete,
         unread,
       },
+      retainedUnreadCount,
     };
   }
 
@@ -2687,6 +2715,7 @@
       el.remove();
     }
     detachUnifiedScroll();
+    clearRetainedUnread();
     lastInboxSig = '';
   }
 
@@ -2731,23 +2760,34 @@
     if (!st?.trajectorySummaries?.summaries) return;
 
     const activeId = currentConversationId();
-    const { items, counts } = computeInboxData({
+    if (retainedUnreadCid) {
+      if (activeId === retainedUnreadCid) {
+        retainedUnreadEntered = true;
+      } else if (retainedUnreadEntered || Date.now() > retainedUnreadPendingUntil) {
+        clearRetainedUnread();
+      }
+    }
+
+    const { items, counts, retainedUnreadCount } = computeInboxData({
       summaries: st.trajectorySummaries.summaries,
       projects: st.sidebarProjects?.projects || [],
       activeId,
       inboxConfig: inboxCfg,
       attentionEnabled: state.attentionEnabled,
       readOverrides: optimisticReadAt,
+      retainedUnreadId: retainedUnreadCid,
     });
 
     const ignoredCount = Array.isArray(inboxCfg.ignoredProjects) ? inboxCfg.ignoredProjects.length : 0;
-    if (counts.all === 0 && ignoredCount === 0) {
+    if (items.length === 0 && ignoredCount === 0) {
       removeInboxHost();
       return;
     }
 
-    if (inboxFilter !== 'all' && counts[inboxFilter] === 0) {
-      inboxFilter = 'all';
+    const hasUnreadTab = counts.unread > 0 || retainedUnreadCount > 0;
+    if (inboxFilter !== 'all') {
+      const activeTabHasItems = inboxFilter === 'unread' ? hasUnreadTab : counts[inboxFilter] > 0;
+      if (!activeTabHasItems) inboxFilter = 'all';
     }
 
     const filteredItems = inboxFilter === 'all'
@@ -2766,6 +2806,8 @@
       inboxFilter,
       state.mode,
       activeId,
+      retainedUnreadCid,
+      retainedUnreadCount,
       ignoredCount,
       (inboxCfg.ignoredProjects || []).join(','),
       armed ? 'A' : 'N',
@@ -2774,7 +2816,7 @@
       counts.incomplete,
       counts.unread,
       filteredItems.length,
-      visibleItems.map(it => `${it.cid}:${it.kind}:${it.isUnread ? 1 : 0}:${it.isPinned ? 1 : 0}:${it.isRunning ? 1 : 0}:${it.rawTitle}:${it.projectName}:${formatRelTime(it.modMs, now)}:${state.iconMap?.[it.cid]?.iconId || ''}`).join('|'),
+      visibleItems.map(it => `${it.cid}:${it.kind}:${it.isUnread ? 1 : 0}:${it.isRetainedUnread ? 1 : 0}:${it.isPinned ? 1 : 0}:${it.isRunning ? 1 : 0}:${it.rawTitle}:${it.projectName}:${formatRelTime(it.modMs, now)}:${state.iconMap?.[it.cid]?.iconId || ''}`).join('|'),
     ].join('##');
 
     const host = ensureInboxHost(nav);
@@ -2839,7 +2881,7 @@
       headActions.appendChild(ignBtn);
     }
 
-    const unreadItems = items.filter(it => it.kind === 'unread');
+    const unreadItems = items.filter(it => it.kind === 'unread' && it.isUnread);
     if (!inboxCollapsed && unreadItems.length > 0 && (inboxFilter === 'unread' || (inboxFilter === 'all' && counts.awaiting_confirmation === 0 && counts.incomplete === 0))) {
       const readAllBtn = document.createElement('button');
       readAllBtn.type = 'button';
@@ -2875,11 +2917,11 @@
 
     section.appendChild(head);
 
-    if (!inboxCollapsed && counts.all > 0) {
+    if (!inboxCollapsed && items.length > 0) {
       const nonZeroKinds = [
         counts.awaiting_confirmation > 0 ? 'awaiting_confirmation' : null,
         counts.incomplete > 0 ? 'incomplete' : null,
-        counts.unread > 0 ? 'unread' : null,
+        hasUnreadTab ? 'unread' : null,
       ].filter(Boolean);
 
       if (nonZeroKinds.length >= 2) {
@@ -2892,7 +2934,7 @@
           { id: 'unread', label: '待查看', count: counts.unread },
         ];
         for (const d of defs) {
-          if (d.id !== 'all' && d.count === 0) continue;
+          if (d.id !== 'all' && d.count === 0 && !(d.id === 'unread' && hasUnreadTab)) continue;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'fy1-rt-inbox-tab';
@@ -2943,6 +2985,13 @@
             e.preventDefault();
             closeMenu();
             hideTooltip(false);
+            if (item.kind === 'unread') {
+              retainedUnreadCid = item.cid;
+              retainedUnreadEntered = currentConversationId() === item.cid;
+              retainedUnreadPendingUntil = Date.now() + 1500;
+            } else {
+              clearRetainedUnread();
+            }
             void navigateToConversation(item.cid, item.projectId);
           }
         });

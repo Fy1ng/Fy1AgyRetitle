@@ -586,6 +586,66 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     assert.equal(afterRead.counts.unread, 0);
     assert.equal(afterRead.items.some(x => x.cid === 'c-unread'), false);
 
+    // Clicked pure-unread item stays retained in-place while active (read state, counts decremented by 1),
+    // and disappears immediately when switching to another conversation
+    const viewedSummaries = {
+      ...summaries,
+      'c-current': {
+        ...summaries['c-current'],
+        annotations: { ...summaries['c-current'].annotations, lastUserViewTime: ts(800) },
+      },
+    };
+    const retainedWhileViewing = computeInboxData({
+      summaries: viewedSummaries,
+      projects,
+      activeId: 'c-unread',
+      inboxConfig: { includeUnread: true, sortMode: 'recent', ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+      retainedUnreadId: 'c-unread',
+    });
+    const retainedItem = retainedWhileViewing.items.find(x => x.cid === 'c-unread');
+    assert.ok(retainedItem);
+    assert.equal(retainedItem.kind, 'unread');
+    assert.equal(retainedItem.isCurrent, true);
+    assert.equal(retainedItem.isUnread, false);
+    assert.equal(retainedItem.isRetainedUnread, true);
+    assert.equal(retainedWhileViewing.retainedUnreadCount, 1);
+    assert.equal(retainedWhileViewing.counts.unread, 0);
+    assert.equal(retainedWhileViewing.counts.all, 3);
+
+    // Switching away to another conversation drops the retained pure-unread item immediately
+    const afterSwitchAway = computeInboxData({
+      summaries: {
+        ...summaries,
+        'c-unread': {
+          ...summaries['c-unread'],
+          annotations: { ...summaries['c-unread'].annotations, lastUserViewTime: ts(501) },
+        },
+      },
+      projects,
+      activeId: 'c-current',
+      inboxConfig: { includeUnread: true, sortMode: 'recent', ignoredProjects: ['fy1sync-hourly-triage'] },
+      attentionEnabled: true,
+      retainedUnreadId: 'c-unread',
+    });
+    assert.equal(afterSwitchAway.items.some(x => x.cid === 'c-unread'), false);
+    assert.equal(afterSwitchAway.retainedUnreadCount, 0);
+    assert.equal(afterSwitchAway.counts.unread, 0);
+
+    // Last unread item alone in inbox stays retained even when counts.all === 0
+    const soleUnreadRetained = computeInboxData({
+      summaries: { 'c-unread': summaries['c-unread'] },
+      projects,
+      activeId: 'c-unread',
+      inboxConfig: { includeUnread: true, sortMode: 'recent', ignoredProjects: [] },
+      attentionEnabled: true,
+      retainedUnreadId: 'c-unread',
+    });
+    assert.equal(soleUnreadRetained.items.length, 1);
+    assert.equal(soleUnreadRetained.counts.all, 0);
+    assert.equal(soleUnreadRetained.counts.unread, 0);
+    assert.equal(soleUnreadRetained.retainedUnreadCount, 1);
+
     // Regression guard: category/tech SVG icons (e.g. 4-rect design/windows/docker/react/ui icons)
     // must remain visible even if a third-party running-row monitor tags them with data-agy-sb-native-spinner
     assert.match(bridgeSrc, /display:block!important/);
