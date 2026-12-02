@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.6';
+  const VERSION = '0.6.7';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -119,6 +119,7 @@
   let unifiedSbHoverTrack = false;
   let unifiedSbDrag = null;
   let smoothScrollAnim = null;
+  let lastTrackpadWheelAt = 0;
   let storeUnsub = null;
   let storeTimer = null;
   let routerUnsub = null;
@@ -2005,6 +2006,11 @@
       closeMenu();
       closeRenamePop();
       hideTooltip(false);
+    } else if (
+      smoothScrollAnim &&
+      (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown' || e.key === 'Home' || e.key === 'End')
+    ) {
+      cancelSmoothScroll();
     }
   }
 
@@ -2067,34 +2073,76 @@
     if (!outer || !dy) return;
     const m = getUnifiedScrollMetrics(outer);
     if (m.totalMax <= 1) return;
-    const baseTarget = smoothScrollAnim ? smoothScrollAnim.target : m.combinedTop;
-    const nextTarget = Math.max(0, Math.min(m.totalMax, baseTarget + dy));
-    if (Math.abs(nextTarget - m.combinedTop) < 0.5) {
+
+    if (smoothScrollAnim && smoothScrollAnim.outer === outer) {
+      const nextTarget = Math.max(0, Math.min(m.totalMax, smoothScrollAnim.target + dy));
+      smoothScrollAnim.target = nextTarget;
+      smoothScrollAnim.pos = Math.max(0, Math.min(m.totalMax, smoothScrollAnim.pos));
+      scheduleUnifiedScrollbarSync(true);
+      return;
+    }
+
+    const startPos = m.combinedTop;
+    const nextTarget = Math.max(0, Math.min(m.totalMax, startPos + dy));
+    if (Math.abs(nextTarget - startPos) < 0.5) {
       cancelSmoothScroll();
       return;
     }
-    const now = performance.now();
-    const startPos = m.combinedTop;
-    const duration = 160;
-    if (smoothScrollAnim?.raf) cancelAnimationFrame(smoothScrollAnim.raf);
-    const anim = { startPos, target: nextTarget, startTime: now, duration, raf: 0 };
+
+    // Closed-form critically-damped spring (omega=30 rad/s, ~210ms settle, C1 velocity-continuous
+    // across multi-notch spins, direction reversals, and outer<->inner boundary crossings, zero overshoot).
+    const omega = 30;
+    const anim = {
+      outer,
+      pos: startPos,
+      vel: 0,
+      target: nextTarget,
+      lastWrittenPos: startPos,
+      lastTs: 0,
+      raf: 0,
+    };
     smoothScrollAnim = anim;
+
     const step = ts => {
       if (disposed || smoothScrollAnim !== anim || !outer.isConnected) {
         if (smoothScrollAnim === anim) smoothScrollAnim = null;
         return;
       }
-      const p = Math.min(1, Math.max(0, (ts - anim.startTime) / anim.duration));
-      const eased = 1 - Math.pow(1 - p, 3);
-      const pos = anim.startPos + (anim.target - anim.startPos) * eased;
-      setCombinedScrollTop(outer, pos);
-      scheduleUnifiedScrollbarSync(true);
-      if (p < 1) {
-        anim.raf = requestAnimationFrame(step);
-      } else {
-        setCombinedScrollTop(outer, anim.target);
+      const cur = getUnifiedScrollMetrics(outer);
+      if (cur.totalMax <= 1) {
         smoothScrollAnim = null;
+        return;
       }
+      if (Math.abs(cur.combinedTop - anim.lastWrittenPos) > 32) {
+        // Programmatic scroll (e.g. scrollToIndex) moved the container externally; yield cleanly.
+        smoothScrollAnim = null;
+        return;
+      }
+      anim.target = Math.max(0, Math.min(cur.totalMax, anim.target));
+      const dtSec = anim.lastTs === 0
+        ? (1 / 60)
+        : Math.min(0.05, Math.max(0.001, (ts - anim.lastTs) / 1000));
+      anim.lastTs = ts;
+
+      const x = anim.pos - anim.target;
+      const exp = Math.exp(-omega * dtSec);
+      const nextX = (x + (anim.vel + omega * x) * dtSec) * exp;
+      const nextVel = (anim.vel - (anim.vel + omega * x) * omega * dtSec) * exp;
+      anim.pos = Math.max(0, Math.min(cur.totalMax, anim.target + nextX));
+      anim.vel = nextVel;
+
+      if (Math.abs(anim.pos - anim.target) < 0.4 && Math.abs(anim.vel) < 12) {
+        setCombinedScrollTop(outer, anim.target);
+        anim.lastWrittenPos = anim.target;
+        scheduleUnifiedScrollbarSync(true);
+        smoothScrollAnim = null;
+        return;
+      }
+
+      setCombinedScrollTop(outer, anim.pos);
+      anim.lastWrittenPos = anim.pos;
+      scheduleUnifiedScrollbarSync(true);
+      anim.raf = requestAnimationFrame(step);
     };
     anim.raf = requestAnimationFrame(step);
   }
@@ -2233,6 +2281,31 @@
     if (!unifiedSbHoverOuter && !unifiedSbHoverTrack) scheduleUnifiedScrollbarHide(350);
   }
 
+  function isTrackpadWheelEvent(e, dy) {
+    if (e.deltaMode !== 0) return false;
+    const absY = Math.abs(dy);
+    const now = performance.now();
+    const isSmallOrFractional = !Number.isInteger(e.deltaY) || absY < 40 || Math.abs(e.deltaX || 0) > 0;
+    const isRecentTrackpadStream = now - lastTrackpadWheelAt < 140 && absY < 96 && absY % 100 !== 0 && absY % 120 !== 0;
+    if (isSmallOrFractional || isRecentTrackpadStream) {
+      lastTrackpadWheelAt = now;
+      return true;
+    }
+    return false;
+  }
+
+  function hasNestedScrollableBetween(target, outer, inner) {
+    let el = target?.nodeType === 1 ? target : target?.parentElement;
+    while (el && el !== outer) {
+      if (el !== inner && el.scrollHeight > el.clientHeight + 1) {
+        const oy = getComputedStyle(el).overflowY;
+        if (oy === 'auto' || oy === 'scroll') return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
   function applyCrossBoundaryWheel(outer, dy, isDiscrete) {
     if (isDiscrete) {
       animateCombinedScrollBy(outer, dy);
@@ -2253,8 +2326,9 @@
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 32;
     else if (e.deltaMode === 2) dy *= m.viewportH;
+    if (!dy) return;
     e.preventDefault();
-    applyCrossBoundaryWheel(outer, dy, e.deltaMode !== 0 || Math.abs(dy) >= 40);
+    applyCrossBoundaryWheel(outer, dy, !isTrackpadWheelEvent(e, dy));
   }
 
   function onUnifiedScrollWheel(e) {
@@ -2264,48 +2338,24 @@
 
     const m = getUnifiedScrollMetrics(outer);
     if (m.totalMax <= 1) return;
-
-    let dy = e.deltaY;
-    if (e.deltaMode === 1) dy *= 32;
-    else if (e.deltaMode === 2) dy *= m.viewportH;
-    const isDiscrete = e.deltaMode !== 0 || Math.abs(dy) >= 40;
-    const inInner = Boolean(m.inner && m.inner.contains(e.target));
-
-    if (dy > 0) {
-      if (outer.scrollTop < m.outerMax - 0.5) {
-        if (inInner) {
-          // Pointer is over inner while outer still has room above: smoothly scroll outer first
-          e.preventDefault();
-          applyCrossBoundaryWheel(outer, dy, isDiscrete);
-          return;
-        }
-        // Pointer over 待处理: let Chromium native smooth scroll handle outer!
-        cancelSmoothScroll();
-        scheduleUnifiedScrollbarSync(true);
-        return;
-      }
-      if (!inInner && m.inner && m.inner.scrollTop < m.innerMax - 0.5) {
-        e.preventDefault();
-        applyCrossBoundaryWheel(outer, dy, isDiscrete);
-        return;
-      }
-      // Pointer over inner & outer at max: let Chromium native smooth scroll handle inner!
+    // When 待处理 has no overflow above inner, inner is the sole scroller; let Chromium handle it natively.
+    if (m.outerMax <= 0.5) {
       cancelSmoothScroll();
       scheduleUnifiedScrollbarSync(true);
       return;
     }
+    if (hasNestedScrollableBetween(e.target, outer, m.inner)) return;
 
-    if (dy < 0) {
-      if (!inInner && m.inner && m.inner.scrollTop > 0.5) {
-        e.preventDefault();
-        applyCrossBoundaryWheel(outer, dy, isDiscrete);
-        return;
-      }
-      // Pointer over inner (overscroll-behavior-y: auto chains into outer) or over outer with inner at top:
-      // Let Chromium native smooth scroll handle it completely!
-      cancelSmoothScroll();
-      scheduleUnifiedScrollbarSync(true);
-    }
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 32;
+    else if (e.deltaMode === 2) dy *= m.viewportH;
+    if (!dy) return;
+
+    // Route ALL vertical wheel input along the single unified combinedTop axis so scrolling up from
+    // 置顶会话 -> 待处理 (or down from 待处理 -> 置顶会话) transitions seamlessly in one single gesture
+    // without hitting Chromium's scroll-latching wall at inner.scrollTop === 0 or outer.scrollTop === outerMax.
+    e.preventDefault();
+    applyCrossBoundaryWheel(outer, dy, !isTrackpadWheelEvent(e, dy));
   }
 
   function mountUnifiedScrollbar() {
@@ -2346,6 +2396,7 @@
 
   function detachUnifiedScroll() {
     cancelSmoothScroll();
+    lastTrackpadWheelAt = 0;
     clearTimeout(unifiedSbHideTimer);
     unifiedSbHideTimer = null;
     if (unifiedSbRaf) {

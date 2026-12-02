@@ -590,6 +590,12 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     // must remain visible even if a third-party running-row monitor tags them with data-agy-sb-native-spinner
     assert.match(bridgeSrc, /display:block!important/);
     assert.match(bridgeSrc, /\[data-agy-sb-native-spinner\]\s*\{\s*display:\s*block\s*!important;/);
+
+    // Regression guard: unified wheel handler routes all vertical scroll through single combinedTop axis
+    // when outerMax > 0.5 so scrolling up from 置顶会话 -> 待处理 transitions in one gesture without latching
+    assert.match(bridgeSrc, /function isTrackpadWheelEvent\(/);
+    assert.match(bridgeSrc, /if \(m\.outerMax <= 0\.5\)/);
+    assert.match(bridgeSrc, /applyCrossBoundaryWheel\(outer, dy, !isTrackpadWheelEvent\(e, dy\)\)/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
