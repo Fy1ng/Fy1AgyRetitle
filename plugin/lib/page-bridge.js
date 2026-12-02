@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.7';
+  const VERSION = '0.6.8';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -108,6 +108,10 @@
   let observer = null;
   let titlebarObserver = null;
   let titlebarRoot = null;
+  let bodyObserver = null;
+  let hoverCardObserver = null;
+  let hoverCardRoot = null;
+  const portalSubObservers = new Map();
   let unifiedScrollEl = null;
   let unifiedSbTrack = null;
   let unifiedSbThumb = null;
@@ -470,6 +474,46 @@
       }
       [data-testid="breadcrumb-segment"] > .${ICON_CLASS} {
         margin-right: 4px;
+      }
+      .${ATT_CLASS}.fy1-rt-att-readonly {
+        pointer-events: none;
+        margin-right: 0;
+        cursor: inherit;
+      }
+      [data-fy1-palette-icon-hidden="1"] {
+        display: none !important;
+      }
+      .${ICON_CLASS}.fy1-rt-palette-icon {
+        margin-right: 0;
+      }
+      .pt-run-hc-title[data-fy1-hc-styled="1"] {
+        display: flex !important;
+        align-items: flex-start;
+        gap: 6px;
+        -webkit-line-clamp: unset !important;
+        overflow: visible !important;
+      }
+      .pt-run-hc-title[data-fy1-hc-styled="1"] > .${ICON_CLASS} {
+        margin-top: 1px;
+        margin-right: 0;
+      }
+      .pt-run-hc-title[data-fy1-hc-styled="1"] > .fy1-rt-hc-text {
+        min-width: 0;
+        flex: 1;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        word-break: break-word;
+      }
+      [data-fy1-hc-native-title="1"] {
+        margin-left: 21px;
+      }
+      .${ICON_CLASS}.fy1-rt-native-hc-icon {
+        position: absolute;
+        left: 12px;
+        top: 14px;
+        margin-right: 0;
       }
       [${MASK_ATTR}="1"] {
         text-indent: var(--fy1-rt-indent, -1.55em) !important;
@@ -1867,7 +1911,8 @@
         }
       }
     }
-    if (e.target?.closest?.(`.${ATT_CLASS}`) || e.target?.closest?.('.fy1-rt-row-btn')) {
+    const attTarget = e.target?.closest?.(`.${ATT_CLASS}:not([data-fy1-readonly="1"])`);
+    if (attTarget || e.target?.closest?.('.fy1-rt-row-btn')) {
       if (e.type === 'pointerdown') dismissNativeMenus();
       swallowEvent(e);
     }
@@ -1908,7 +1953,7 @@
       return;
     }
 
-    const pill = e.target?.closest?.(`.${ATT_CLASS}`);
+    const pill = e.target?.closest?.(`.${ATT_CLASS}:not([data-fy1-readonly="1"])`);
     if (!pill) return;
     swallowEvent(e);
     suppressAnchorClick = null;
@@ -1936,7 +1981,7 @@
     if (activeRenamePop && !activeRenamePop.contains(e.target)) closeRenamePop();
 
     const realTarget = resolveRealTarget(e);
-    const pill = realTarget?.closest?.(`.${ATT_CLASS}`);
+    const pill = realTarget?.closest?.(`.${ATT_CLASS}:not([data-fy1-readonly="1"])`);
     if (pill) {
       // Runs on window capture phase BEFORE React #root's onContextMenuCapture on native sidebar rows!
       swallowEvent(e);
@@ -3074,6 +3119,227 @@
     scheduleUnifiedScrollbarSync(false);
   }
 
+  function findConversationIdByTitle(rawTitle, preferredCid = '') {
+    const clean = String(rawTitle || '').trim();
+    if (!clean) return preferredCid || '';
+    const summaries = getStore()?.getState?.()?.trajectorySummaries?.summaries || {};
+    if (preferredCid && summaries[preferredCid]) {
+      const s = summaries[preferredCid];
+      const t = String(s?.annotations?.title || s?.summary || '').trim();
+      if (!t || t === clean) return preferredCid;
+    }
+    for (const [id, entry] of Object.entries(summaries)) {
+      if (!entry || entry.parentConversationId || entry.trajectoryMetadata?.parentConversationId) continue;
+      const t = String(entry.annotations?.title || entry.summary || '').trim();
+      if (t === clean) return id;
+    }
+    return preferredCid || '';
+  }
+
+  function findFiberCascadeId(el) {
+    try {
+      for (let f = fiberOf(el), d = 0; f && d < 24; f = f.return, d++) {
+        const p = f.memoizedProps;
+        if (p?.cascadeId) return String(p.cascadeId);
+        if (p?.conversationId) return String(p.conversationId);
+      }
+    } catch {}
+    return '';
+  }
+
+  function renderHoverCards() {
+    if (disposed || !hasDom()) return;
+    const active = state.enabled && state.mode !== 'emoji_only';
+
+    // 1. agy-powertools enhanced sidebar hover card (.pt-run-hover-card) — vanilla DOM recreated on each show
+    const hoveredSidebarRow = document.querySelector('[data-testid="conversation-row-sidebar"]:hover,[data-testid="agy-sidebar-running-item"]:hover');
+    const hoveredCid = hoveredSidebarRow?.getAttribute('data-cascade-id') || hoveredSidebarRow?.getAttribute('data-conversation-id') || '';
+
+    for (const titleEl of document.querySelectorAll('.pt-run-hover-card .pt-run-hc-title,[data-testid="agy-sidebar-hover-card"] .pt-run-hc-title')) {
+      const rawTitle = titleEl.getAttribute('data-fy1-raw-title') || (titleEl.textContent || '').trim();
+      if (!rawTitle) continue;
+      if (!active) {
+        if (titleEl.getAttribute('data-fy1-hc-styled') === '1') {
+          titleEl.textContent = rawTitle;
+          titleEl.removeAttribute('data-fy1-hc-styled');
+          titleEl.removeAttribute('data-fy1-raw-title');
+          titleEl.removeAttribute('data-fy1-hc-sig');
+        }
+        continue;
+      }
+      const lead = leadingPrefixes(rawTitle);
+      const cid = findConversationIdByTitle(rawTitle, hoveredCid);
+      const spec = resolveSpecForRow(cid, lead);
+      const shouldCleanStatus = Boolean(state.attentionEnabled !== false && lead.attentionFull);
+      if (!spec?.svg && !shouldCleanStatus) continue;
+
+      const displayTitle = spec?.svg
+        ? (lead.cleanBody || lead.restWithoutAttention || rawTitle)
+        : (lead.restWithoutAttention || rawTitle);
+      const sig = `${spec?.iconId || ''}|${spec?.color || ''}|${displayTitle}`;
+      if (titleEl.getAttribute('data-fy1-hc-styled') === '1' && titleEl.getAttribute('data-fy1-hc-sig') === sig) {
+        continue;
+      }
+
+      titleEl.setAttribute('data-fy1-raw-title', rawTitle);
+      titleEl.setAttribute('data-fy1-hc-styled', '1');
+      titleEl.setAttribute('data-fy1-hc-sig', sig);
+
+      const frag = document.createDocumentFragment();
+      if (spec?.svg) {
+        const iconSpan = document.createElement('span');
+        iconSpan.className = ICON_CLASS;
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.innerHTML = buildSvgHtml(spec);
+        frag.appendChild(iconSpan);
+      }
+      const textSpan = document.createElement('span');
+      textSpan.className = 'fy1-rt-hc-text';
+      textSpan.textContent = displayTitle;
+      frag.appendChild(textSpan);
+      titleEl.replaceChildren(frag);
+    }
+
+    // 2. Antigravity native sidebar hover card ([data-hover-card-popup]) — React-owned, non-destructive CSS mask + sibling icon
+    for (const popup of document.querySelectorAll(`[data-hover-card-popup]:not(.${TIP_CLASS})`)) {
+      const titleEl = popup.querySelector('.line-clamp-3') || popup.firstElementChild;
+      if (!titleEl) continue;
+      const existingIcon = popup.querySelector(`:scope > .fy1-rt-native-hc-icon`);
+      if (!active) {
+        if (existingIcon) existingIcon.remove();
+        titleEl.removeAttribute('data-fy1-hc-native-title');
+        titleEl.removeAttribute(MASK_ATTR);
+        titleEl.style.removeProperty('--fy1-rt-indent');
+        continue;
+      }
+      const rawTitle = (titleEl.textContent || '').trim();
+      if (!rawTitle) continue;
+      const lead = leadingPrefixes(rawTitle);
+      const cid = findConversationIdByTitle(rawTitle, findFiberCascadeId(popup) || hoveredCid);
+      const spec = resolveSpecForRow(cid, lead);
+      const shouldMaskStatus = Boolean(state.attentionEnabled !== false && lead.attentionFull);
+
+      let maskPrefix = '';
+      if (shouldMaskStatus) maskPrefix += lead.attentionFull;
+      if (state.mode === 'svg_overlay' && spec?.svg && lead.emojiFull) maskPrefix += lead.emojiFull;
+
+      if (spec?.svg) {
+        const iconKey = `${spec.iconId || ''}|${spec.color || ''}`;
+        let badge = existingIcon;
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = `${ICON_CLASS} fy1-rt-native-hc-icon`;
+          badge.setAttribute('aria-hidden', 'true');
+          popup.appendChild(badge);
+        }
+        if (badge.getAttribute('data-fy1-retitle-icon') !== iconKey) {
+          badge.setAttribute('data-fy1-retitle-icon', iconKey);
+          badge.innerHTML = buildSvgHtml(spec);
+        }
+        titleEl.setAttribute('data-fy1-hc-native-title', '1');
+      } else {
+        if (existingIcon) existingIcon.remove();
+        titleEl.removeAttribute('data-fy1-hc-native-title');
+      }
+
+      if (maskPrefix) {
+        const px = measurePrefixPx(titleEl, maskPrefix);
+        titleEl.style.setProperty('--fy1-rt-indent', `-${px}px`);
+        titleEl.setAttribute(MASK_ATTR, '1');
+      } else {
+        titleEl.removeAttribute(MASK_ATTR);
+        titleEl.style.removeProperty('--fy1-rt-indent');
+      }
+    }
+  }
+
+  function renderPaletteItems() {
+    if (disposed || !hasDom()) return;
+    const active = state.enabled && state.mode !== 'emoji_only';
+    const options = document.querySelectorAll('[role="dialog"] [role="option"][data-item-id]');
+    if (!options.length) return;
+
+    for (const row of options) {
+      const nativeIcon = row.querySelector('svg[data-testid="palette-conversation-icon"]');
+      if (!nativeIcon) continue;
+      const cid = row.getAttribute('data-item-id') || '';
+      const leftWrap = nativeIcon.parentElement;
+      const titleRow = row.querySelector('.flex.flex-row.gap-2.items-center');
+      const titleOuter = titleRow?.firstElementChild;
+      const titleSpan = titleOuter?.querySelector(':scope > span.min-w-0.truncate') || titleOuter?.querySelector('span.truncate');
+      if (!leftWrap || !titleOuter || !titleSpan) continue;
+
+      const existingIcon = leftWrap.querySelector(':scope > .fy1-rt-palette-icon');
+      const existingAtt = titleOuter.querySelector(`:scope > .${ATT_CLASS}`);
+
+      if (!active) {
+        if (existingIcon) existingIcon.remove();
+        nativeIcon.removeAttribute('data-fy1-palette-icon-hidden');
+        if (existingAtt) existingAtt.remove();
+        titleSpan.removeAttribute(MASK_ATTR);
+        titleSpan.style.removeProperty('--fy1-rt-indent');
+        continue;
+      }
+
+      const text = titleSpan.textContent || '';
+      const lead = leadingPrefixes(text);
+      const spec = resolveSpecForRow(cid, lead);
+      const attMeta = (state.attentionEnabled !== false && lead.attention !== 'none')
+        ? ATTENTION_META[lead.attention]
+        : null;
+
+      // 1. Replace left native chat bubble with colorful category/tech SVG icon (non-destructively)
+      if (spec?.svg) {
+        const iconKey = `${spec.iconId || ''}|${spec.color || ''}`;
+        nativeIcon.setAttribute('data-fy1-palette-icon-hidden', '1');
+        let badge = existingIcon;
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = `${ICON_CLASS} fy1-rt-palette-icon`;
+          badge.setAttribute('aria-hidden', 'true');
+          leftWrap.insertBefore(badge, nativeIcon);
+        }
+        if (badge.getAttribute('data-fy1-retitle-icon') !== iconKey) {
+          badge.setAttribute('data-fy1-retitle-icon', iconKey);
+          badge.innerHTML = buildSvgHtml(spec);
+        }
+      } else {
+        nativeIcon.removeAttribute('data-fy1-palette-icon-hidden');
+        if (existingIcon) existingIcon.remove();
+      }
+
+      // 2. Read-only attention status badge (✓ / 待确认 / 未完) before title text
+      if (attMeta) {
+        let attPill = existingAtt;
+        if (!attPill) {
+          attPill = document.createElement('span');
+          attPill.setAttribute('aria-hidden', 'true');
+          attPill.setAttribute('data-fy1-readonly', '1');
+          titleOuter.insertBefore(attPill, titleSpan);
+        }
+        const nextClass = `${ATT_CLASS} ${attMeta.cls} fy1-rt-att-readonly`;
+        if (attPill.className !== nextClass) attPill.className = nextClass;
+        if (attPill.textContent !== attMeta.label) attPill.textContent = attMeta.label;
+      } else if (existingAtt) {
+        existingAtt.remove();
+      }
+
+      // 3. Mask leading emojis cleanly without mutating React's TextNode or fuzzy-match highlights
+      let maskPrefix = '';
+      if (attMeta && lead.attentionFull) maskPrefix += lead.attentionFull;
+      if (state.mode === 'svg_overlay' && spec?.svg && lead.emojiFull) maskPrefix += lead.emojiFull;
+
+      if (maskPrefix) {
+        const px = measurePrefixPx(titleSpan, maskPrefix);
+        titleSpan.style.setProperty('--fy1-rt-indent', `-${px}px`);
+        titleSpan.setAttribute(MASK_ATTR, '1');
+      } else {
+        titleSpan.removeAttribute(MASK_ATTR);
+        titleSpan.style.removeProperty('--fy1-rt-indent');
+      }
+    }
+  }
+
   function renderAll() {
     if (disposed || !hasDom()) return;
     const active = state.enabled && state.mode !== 'emoji_only';
@@ -3082,6 +3348,7 @@
     if (state.enabled) {
       ensureStyle();
       ensureTitlebarObserver();
+      ensurePortalObservers();
     }
 
     if (!active) {
@@ -3153,6 +3420,8 @@
       }
     }
 
+    renderHoverCards();
+    renderPaletteItems();
     renderInbox();
     if (unifiedScrollEl) syncScrollbarNoneClasses(unifiedScrollEl);
     scheduleUnifiedScrollbarSync(false);
@@ -3216,9 +3485,99 @@
     titlebarObserver.observe(tb, { childList: true, subtree: true, characterData: true });
   }
 
+  function attachHoverCardObserver(card) {
+    if (disposed || !card || (hoverCardObserver && hoverCardRoot === card && card.isConnected)) return;
+    try { hoverCardObserver?.disconnect(); } catch {}
+    hoverCardRoot = card;
+    hoverCardObserver = new MutationObserver(mutations => {
+      for (const m of mutations) {
+        const tgt = m.target;
+        if (
+          tgt?.classList?.contains?.(ICON_CLASS) ||
+          tgt?.classList?.contains?.('fy1-rt-hc-text') ||
+          tgt?.closest?.('.pt-run-hc-title[data-fy1-hc-styled="1"]')
+        ) continue;
+        renderHoverCards();
+        break;
+      }
+    });
+    hoverCardObserver.observe(card, { childList: true, attributes: true, attributeFilter: ['data-open', 'aria-hidden'] });
+  }
+
+  function attachPortalSubObserver(portal) {
+    if (disposed || !portal || portalSubObservers.has(portal)) return;
+    const obs = new MutationObserver(mutations => {
+      let needHover = false;
+      let needPalette = false;
+      for (const m of mutations) {
+        const tgt = m.target;
+        if (
+          tgt?.classList?.contains?.(ICON_CLASS) ||
+          tgt?.classList?.contains?.(ATT_CLASS) ||
+          tgt?.classList?.contains?.(MENU_CLASS)
+        ) continue;
+        if (portal.querySelector?.('[role="dialog"] [role="option"][data-item-id]')) needPalette = true;
+        if (portal.querySelector?.(`[data-hover-card-popup]:not(.${TIP_CLASS})`)) needHover = true;
+        if (needPalette && needHover) break;
+      }
+      if (needHover) renderHoverCards();
+      if (needPalette) renderPaletteItems();
+    });
+    obs.observe(portal, { childList: true, subtree: true, characterData: true });
+    portalSubObservers.set(portal, obs);
+  }
+
+  function detachPortalSubObserver(portal) {
+    const obs = portalSubObservers.get(portal);
+    if (!obs) return;
+    try { obs.disconnect(); } catch {}
+    portalSubObservers.delete(portal);
+  }
+
+  function ensurePortalObservers() {
+    if (disposed || !hasDom() || !document.body) return;
+    const existingCard = document.querySelector('.pt-run-hover-card,[data-testid="agy-sidebar-hover-card"]');
+    if (existingCard) attachHoverCardObserver(existingCard);
+    for (const portal of document.body.querySelectorAll(':scope > [data-base-ui-portal]')) {
+      attachPortalSubObserver(portal);
+    }
+    if (bodyObserver) return;
+    // Observe ONLY direct children of document.body (zero overhead during normal chat streaming inside #root)
+    bodyObserver = new MutationObserver(mutations => {
+      let needHover = false;
+      let needPalette = false;
+      for (const m of mutations) {
+        for (const node of m.removedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node === hoverCardRoot) {
+            try { hoverCardObserver?.disconnect(); } catch {}
+            hoverCardObserver = null;
+            hoverCardRoot = null;
+          }
+          if (portalSubObservers.has(node)) detachPortalSubObserver(node);
+        }
+        for (const node of m.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches?.('.pt-run-hover-card,[data-testid="agy-sidebar-hover-card"]')) {
+            attachHoverCardObserver(node);
+            needHover = true;
+          } else if (node.hasAttribute?.('data-base-ui-portal')) {
+            attachPortalSubObserver(node);
+            if (node.querySelector?.(`[data-hover-card-popup]:not(.${TIP_CLASS})`)) needHover = true;
+            if (node.querySelector?.('[role="dialog"] [role="option"][data-item-id]')) needPalette = true;
+          }
+        }
+      }
+      if (needHover) renderHoverCards();
+      if (needPalette) renderPaletteItems();
+    });
+    bodyObserver.observe(document.body, { childList: true, subtree: false });
+  }
+
   function startObserver() {
     if (disposed || !hasDom()) return;
     ensureTitlebarObserver();
+    ensurePortalObservers();
     if (observer) return;
     const root = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document.body;
     if (!root) return;
@@ -3362,7 +3721,29 @@
       try { titlebarObserver?.disconnect(); } catch {}
       titlebarObserver = null;
       titlebarRoot = null;
+      try { bodyObserver?.disconnect(); } catch {}
+      bodyObserver = null;
+      try { hoverCardObserver?.disconnect(); } catch {}
+      hoverCardObserver = null;
+      hoverCardRoot = null;
+      for (const obs of portalSubObservers.values()) {
+        try { obs.disconnect(); } catch {}
+      }
+      portalSubObservers.clear();
       removeInboxHost();
+      for (const el of document.querySelectorAll('.pt-run-hc-title[data-fy1-hc-styled="1"]')) {
+        const raw = el.getAttribute('data-fy1-raw-title');
+        if (raw) el.textContent = raw;
+        el.removeAttribute('data-fy1-hc-styled');
+        el.removeAttribute('data-fy1-raw-title');
+        el.removeAttribute('data-fy1-hc-sig');
+      }
+      for (const el of document.querySelectorAll('[data-fy1-palette-icon-hidden="1"]')) {
+        el.removeAttribute('data-fy1-palette-icon-hidden');
+      }
+      for (const el of document.querySelectorAll('[data-fy1-hc-native-title="1"]')) {
+        el.removeAttribute('data-fy1-hc-native-title');
+      }
       for (const el of document.querySelectorAll(`.${ATT_CLASS}`)) el.remove();
       for (const el of document.querySelectorAll(`.${ICON_CLASS}`)) el.remove();
       for (const el of document.querySelectorAll(`[${MASK_ATTR}]`)) {
