@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.9';
+  const VERSION = '0.6.11';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -489,6 +489,37 @@
       .${ICON_CLASS}.fy1-rt-palette-icon {
         margin-right: 0;
       }
+      [data-fy1-palette-right="1"] {
+        position: relative;
+      }
+      .fy1-rt-palette-more {
+        position: absolute;
+        right: -2px;
+        top: 50%;
+        transform: translateY(-50%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+        z-index: 2;
+      }
+      .fy1-rt-palette-more:hover,
+      [role="option"][data-menu-open="1"] .fy1-rt-palette-more {
+        background: ${dark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)'} !important;
+        color: var(--foreground, ${typo.color}) !important;
+      }
+      [role="option"]:hover .fy1-rt-palette-more,
+      [role="option"][data-highlighted] .fy1-rt-palette-more,
+      [role="option"][data-menu-open="1"] .fy1-rt-palette-more,
+      [role="option"]:focus-within .fy1-rt-palette-more {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      [role="option"]:hover [data-fy1-palette-right="1"] > [data-screenshot-volatile],
+      [role="option"][data-highlighted] [data-fy1-palette-right="1"] > [data-screenshot-volatile],
+      [role="option"][data-menu-open="1"] [data-fy1-palette-right="1"] > [data-screenshot-volatile],
+      [role="option"]:focus-within [data-fy1-palette-right="1"] > [data-screenshot-volatile] {
+        opacity: 0 !important;
+      }
       .pt-run-hc-title[data-fy1-hc-styled="1"] {
         display: flex !important;
         align-items: flex-start;
@@ -945,8 +976,15 @@
 
   function closeRenamePop() {
     if (activeRenamePop) {
+      const parentDlg = activeRenamePop.parentElement?.closest?.('[role="dialog"]');
       try { activeRenamePop.remove(); } catch {}
       activeRenamePop = null;
+      if (parentDlg && parentDlg.isConnected) {
+        const searchInput = parentDlg.querySelector('input');
+        if (searchInput) {
+          try { searchInput.focus({ preventScroll: true }); } catch {}
+        }
+      }
     }
   }
 
@@ -1311,7 +1349,19 @@
     }
   }
 
-  function openRenamePopover(anchorOrPoint, cid, currentRawTitle) {
+  function getPopupMountHost(anchorOrRow) {
+    const dlg = anchorOrRow?.closest?.('[role="dialog"]');
+    return (dlg && dlg.isConnected) ? dlg : document.body;
+  }
+
+  function isolateDialogOverlay(el) {
+    const stop = e => { e.stopPropagation(); };
+    for (const evt of ['pointerdown', 'mousedown', 'mouseup', 'click', 'contextmenu']) {
+      el.addEventListener(evt, stop);
+    }
+  }
+
+  function openRenamePopover(anchorOrPoint, cid, currentRawTitle, ownerRow = null) {
     dismissNativeMenus();
     closeMenu();
     closeRenamePop();
@@ -1323,6 +1373,8 @@
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', '重命名会话');
     pop.setAttribute('data-starting-style', '');
+    isolateDialogOverlay(pop);
+    pop.addEventListener('keydown', e => { e.stopPropagation(); });
 
     const heading = document.createElement('div');
     heading.className = `${RENAME_CLASS}-title`;
@@ -1358,6 +1410,7 @@
 
     saveBtn.addEventListener('click', () => { void commit(); });
     input.addEventListener('keydown', e => {
+      e.stopPropagation();
       if (e.key === 'Enter') {
         e.preventDefault();
         void commit();
@@ -1371,7 +1424,8 @@
     btns.appendChild(saveBtn);
     pop.appendChild(btns);
 
-    document.body.appendChild(pop);
+    const mountHost = getPopupMountHost(ownerRow || anchorOrPoint);
+    mountHost.appendChild(pop);
     const pw = pop.offsetWidth || 280;
     const ph = pop.offsetHeight || 110;
     let x = 24;
@@ -1387,10 +1441,14 @@
     pop.style.left = `${Math.min(Math.max(8, x), Math.max(8, window.innerWidth - pw - 8))}px`;
     pop.style.top = `${Math.min(Math.max(8, y), Math.max(8, window.innerHeight - ph - 8))}px`;
     activeRenamePop = pop;
+    setTimeout(() => {
+      if (activeRenamePop === pop && input.isConnected) {
+        input.focus();
+        input.select();
+      }
+    }, 0);
     requestAnimationFrame(() => {
       if (activeRenamePop === pop) pop.removeAttribute('data-starting-style');
-      input.focus();
-      input.select();
     });
   }
 
@@ -1501,11 +1559,13 @@
     menu.className = `${MENU_CLASS} agy-overlay surface-glass bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring ${minWidthClass} p-1 flex flex-col gap-px scrollbar-none animate-slideIn`;
     menu.setAttribute('role', 'menu');
     menu.setAttribute('data-starting-style', '');
+    isolateDialogOverlay(menu);
     return menu;
   }
 
   function positionMenu(menu, anchorOrPoint, ownerRow = null) {
-    document.body.appendChild(menu);
+    const mountHost = getPopupMountHost(ownerRow || anchorOrPoint);
+    mountHost.appendChild(menu);
     const mw = menu.offsetWidth || 180;
     const mh = menu.offsetHeight || 160;
     let left;
@@ -1632,7 +1692,7 @@
         if (spec.type === 'separator') addMenuSep(sub);
         else sub.appendChild(createMenuItem(spec));
       }
-      document.body.appendChild(sub);
+      (activeMenu.parentElement || document.body).appendChild(sub);
       const pr = btn.getBoundingClientRect();
       const sw = sub.offsetWidth || 160;
       const sh = sub.offsetHeight || 80;
@@ -1679,6 +1739,23 @@
     hideTooltip(false);
     ensureStyle();
 
+    const inDialog = Boolean((ownerRow || anchorOrPoint)?.closest?.('[role="dialog"]'));
+    const dismissParentDialog = () => {
+      if (!inDialog) return;
+      setTimeout(() => {
+        try {
+          document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            keyCode: 27,
+            which: 27,
+            bubbles: true,
+            cancelable: true,
+          }));
+        } catch {}
+      }, 0);
+    };
+
     const menu = createMenuPopupEl('min-w-[180px]');
     const cleanTitle = leadingPrefixes(meta.rawTitle).cleanBody
       || leadingPrefixes(meta.rawTitle).restWithoutAttention
@@ -1687,7 +1764,7 @@
     menu.appendChild(createMenuItem({
       label: '重命名',
       iconName: 'edit',
-      onClick: () => { openRenamePopover(anchorOrPoint, cid, meta.rawTitle); },
+      onClick: () => { openRenamePopover(anchorOrPoint, cid, meta.rawTitle, ownerRow); },
     }));
     menu.appendChild(createMenuItem({
       label: meta.isPinned ? '取消置顶' : '置顶',
@@ -1725,20 +1802,23 @@
     menu.appendChild(createMenuItem({
       label: '分支会话',
       iconName: 'fork_left',
-      onClick: () => { void forkConversationAction(cid, meta.projectId || ''); },
+      onClick: () => {
+        dismissParentDialog();
+        void forkConversationAction(cid, meta.projectId || '');
+      },
     }));
 
     // 拆分视图 > (1:1 native oed submenu)
     const splitInfo = getSplitPaneInfo(cid);
     const splitSub = splitInfo.paneId
       ? [
-          { label: '向右拆分', onClick: () => { dispatchSplitPane(splitInfo.paneId, '_new', 'horizontal'); } },
-          { label: '向下拆分', onClick: () => { dispatchSplitPane(splitInfo.paneId, '_new', 'vertical'); } },
-          ...(splitInfo.paneCount > 1 ? [{ label: '移出拆分视图', onClick: () => { dispatchClosePane(splitInfo.paneId); } }] : []),
+          { label: '向右拆分', onClick: () => { dispatchSplitPane(splitInfo.paneId, '_new', 'horizontal'); dismissParentDialog(); } },
+          { label: '向下拆分', onClick: () => { dispatchSplitPane(splitInfo.paneId, '_new', 'vertical'); dismissParentDialog(); } },
+          ...(splitInfo.paneCount > 1 ? [{ label: '移出拆分视图', onClick: () => { dispatchClosePane(splitInfo.paneId); dismissParentDialog(); } }] : []),
         ]
       : [
-          { label: '向右拆分', onClick: () => { dispatchSplitPane(splitInfo.focusedPaneId, cid, 'horizontal'); } },
-          { label: '向下拆分', onClick: () => { dispatchSplitPane(splitInfo.focusedPaneId, cid, 'vertical'); } },
+          { label: '向右拆分', onClick: () => { dispatchSplitPane(splitInfo.focusedPaneId, cid, 'horizontal'); dismissParentDialog(); } },
+          { label: '向下拆分', onClick: () => { dispatchSplitPane(splitInfo.focusedPaneId, cid, 'vertical'); dismissParentDialog(); } },
         ];
     menu.appendChild(createSubmenuItem({
       label: '拆分视图',
@@ -1948,7 +2028,7 @@
         suppressAnchorClick = null;
         const meta = buildConversationMenuMeta(cid, '');
         if (!meta.rawTitle) return;
-        const ownerRow = rowBtn.closest('[data-testid="fy1-retitle-pending-item"]');
+        const ownerRow = rowBtn.closest('[data-testid="fy1-retitle-pending-item"],[role="option"][data-item-id]');
         openConversationMenu(rowBtn, cid, meta, ownerRow);
         return;
       }
@@ -2028,6 +2108,24 @@
         anchor = { x: Math.max(8, rr.right - 28), y: Math.max(8, rr.bottom - 4) };
       }
       openConversationMenu(anchor, cid, meta, customRow);
+      return;
+    }
+
+    const paletteRow = realTarget?.closest?.('[role="dialog"] [role="option"][data-item-id]');
+    if (paletteRow && paletteRow.querySelector('svg[data-testid="palette-conversation-icon"]')) {
+      const cid = paletteRow.getAttribute('data-item-id') || '';
+      if (!cid) return;
+      swallowEvent(e);
+      const titleEl = paletteRow.querySelector('.flex.flex-row.gap-2.items-center span.min-w-0.truncate');
+      const meta = buildConversationMenuMeta(cid, (titleEl?.textContent || '').trim());
+      if (!meta.rawTitle) return;
+      const moreBtn = paletteRow.querySelector('[data-fy1-act="more"]');
+      let anchor = moreBtn;
+      if (!anchor) {
+        const rr = paletteRow.getBoundingClientRect();
+        anchor = { x: Math.max(8, rr.right - 28), y: Math.max(8, rr.bottom - 4) };
+      }
+      openConversationMenu(anchor, cid, meta, paletteRow);
     }
   }
 
@@ -2062,8 +2160,15 @@
 
   function onGlobalKeyDown(e) {
     if (e.key === 'Escape' && !dismissingNativeMenu) {
-      closeMenu();
-      closeRenamePop();
+      if (activeMenu || activeRenamePop) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        closeMenu();
+        closeRenamePop();
+        hideTooltip(false);
+        return;
+      }
       hideTooltip(false);
     } else if (
       smoothScrollAnim &&
@@ -2073,7 +2178,13 @@
     }
   }
 
-  function onGlobalScroll() {
+  function onGlobalScroll(e) {
+    if (
+      e?.target &&
+      (activeMenu?.contains?.(e.target) || activeSubmenu?.contains?.(e.target) || activeRenamePop?.contains?.(e.target))
+    ) {
+      return;
+    }
     if (activeMenu) closeMenu();
     if (activeTooltipEl || tooltipTimer) hideTooltip(false);
   }
@@ -3304,9 +3415,11 @@
 
   function renderPaletteItems() {
     if (disposed || !hasDom()) return;
-    const active = state.enabled && state.mode !== 'emoji_only';
+    const svgActive = state.enabled && state.mode !== 'emoji_only';
     const options = document.querySelectorAll('[role="dialog"] [role="option"][data-item-id]');
     if (!options.length) return;
+
+    const moreBtnCls = 'fy1-rt-row-btn fy1-rt-palette-more agy-button agy-button-icon inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 bg-transparent text-muted-foreground hover:text-foreground h-6 w-6 shrink-0 rounded-md';
 
     for (const row of options) {
       const nativeIcon = row.querySelector('svg[data-testid="palette-conversation-icon"]');
@@ -3320,8 +3433,35 @@
 
       const existingIcon = leftWrap.querySelector(':scope > .fy1-rt-palette-icon');
       const existingAtt = titleOuter.querySelector(`:scope > .${ATT_CLASS}`);
+      const rightSlot = row.lastElementChild && row.lastElementChild !== leftWrap ? row.lastElementChild : null;
+      const existingMore = rightSlot?.querySelector(':scope > .fy1-rt-palette-more') || null;
 
-      if (!active) {
+      // 0. Hover / highlighted "More" (⋮) button on the right of Ctrl+K conversation rows
+      if (state.enabled && rightSlot && cid) {
+        if (rightSlot.getAttribute('data-fy1-palette-right') !== '1') {
+          rightSlot.setAttribute('data-fy1-palette-right', '1');
+        }
+        let moreBtn = existingMore;
+        if (!moreBtn) {
+          moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.className = moreBtnCls;
+          moreBtn.setAttribute('data-fy1-act', 'more');
+          moreBtn.setAttribute('data-fy1-palette-more', '1');
+          moreBtn.setAttribute('aria-label', '更多操作');
+          moreBtn.title = '更多操作';
+          moreBtn.innerHTML = nativeIconSvg('more_vert', 16);
+          rightSlot.appendChild(moreBtn);
+        }
+        if (moreBtn.getAttribute('data-fy1-cid') !== cid) {
+          moreBtn.setAttribute('data-fy1-cid', cid);
+        }
+      } else {
+        if (existingMore) existingMore.remove();
+        if (rightSlot) rightSlot.removeAttribute('data-fy1-palette-right');
+      }
+
+      if (!svgActive) {
         if (existingIcon) existingIcon.remove();
         nativeIcon.removeAttribute('data-fy1-palette-icon-hidden');
         if (existingAtt) existingAtt.remove();
@@ -3555,6 +3695,15 @@
 
   function attachPortalSubObserver(portal) {
     if (disposed || !portal || portalSubObservers.has(portal)) return;
+    const isOwnNode = n => Boolean(
+      n?.nodeType === 1 && (
+        n.classList?.contains?.(ICON_CLASS) ||
+        n.classList?.contains?.(ATT_CLASS) ||
+        n.classList?.contains?.(MENU_CLASS) ||
+        n.classList?.contains?.(RENAME_CLASS) ||
+        n.classList?.contains?.('fy1-rt-palette-more')
+      ),
+    );
     const obs = new MutationObserver(mutations => {
       let needHover = false;
       let needPalette = false;
@@ -3563,7 +3712,16 @@
         if (
           tgt?.classList?.contains?.(ICON_CLASS) ||
           tgt?.classList?.contains?.(ATT_CLASS) ||
-          tgt?.classList?.contains?.(MENU_CLASS)
+          tgt?.classList?.contains?.(MENU_CLASS) ||
+          tgt?.classList?.contains?.(RENAME_CLASS) ||
+          tgt?.classList?.contains?.('fy1-rt-palette-more') ||
+          tgt?.closest?.(`.${MENU_CLASS},.${RENAME_CLASS}`)
+        ) continue;
+        if (
+          m.type === 'childList' &&
+          (m.addedNodes.length > 0 || m.removedNodes.length > 0) &&
+          [...m.addedNodes].every(isOwnNode) &&
+          [...m.removedNodes].every(isOwnNode)
         ) continue;
         if (portal.querySelector?.('[role="dialog"] [role="option"][data-item-id]')) needPalette = true;
         if (portal.querySelector?.(`[data-hover-card-popup]:not(.${TIP_CLASS})`)) needHover = true;
@@ -3603,7 +3761,11 @@
             hoverCardObserver = null;
             hoverCardRoot = null;
           }
-          if (portalSubObservers.has(node)) detachPortalSubObserver(node);
+          if (portalSubObservers.has(node)) {
+            detachPortalSubObserver(node);
+            if (activeMenu && !activeMenu.isConnected) closeMenu();
+            if (activeRenamePop && !activeRenamePop.isConnected) closeRenamePop();
+          }
         }
         for (const node of m.addedNodes) {
           if (node.nodeType !== 1) continue;
@@ -3734,7 +3896,7 @@
     window.addEventListener('contextmenu', onWindowContextMenuCapture, true);
     document.addEventListener('pointerover', onGlobalPointerOver, true);
     document.documentElement?.addEventListener?.('pointerleave', onDocumentPointerLeave);
-    document.addEventListener('keydown', onGlobalKeyDown, true);
+    window.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('scroll', onGlobalScroll, true);
     window.addEventListener('blur', onGlobalScroll);
   }
@@ -3758,7 +3920,7 @@
       window.removeEventListener('contextmenu', onWindowContextMenuCapture, true);
       document.removeEventListener('pointerover', onGlobalPointerOver, true);
       document.documentElement?.removeEventListener?.('pointerleave', onDocumentPointerLeave);
-      document.removeEventListener('keydown', onGlobalKeyDown, true);
+      window.removeEventListener('keydown', onGlobalKeyDown, true);
       window.removeEventListener('scroll', onGlobalScroll, true);
       window.removeEventListener('blur', onGlobalScroll);
       if (rafId) {
@@ -3789,6 +3951,10 @@
       }
       for (const el of document.querySelectorAll('[data-fy1-palette-icon-hidden="1"]')) {
         el.removeAttribute('data-fy1-palette-icon-hidden');
+      }
+      for (const el of document.querySelectorAll('.fy1-rt-palette-more')) el.remove();
+      for (const el of document.querySelectorAll('[data-fy1-palette-right="1"]')) {
+        el.removeAttribute('data-fy1-palette-right');
       }
       for (const el of document.querySelectorAll('[data-fy1-hc-native-title="1"]')) {
         el.removeAttribute('data-fy1-hc-native-title');

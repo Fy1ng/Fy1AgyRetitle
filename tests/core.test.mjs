@@ -657,11 +657,13 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     assert.match(bridgeSrc, /if \(m\.outerMax <= 0\.5\)/);
     assert.match(bridgeSrc, /applyCrossBoundaryWheel\(outer, dy, !isTrackpadWheelEvent\(e, dy\)\)/);
 
-    // Regression guard: right-side hover cards (agy-powertools + native) and Ctrl+K palette SVG icon coverage
+    // Regression guard: right-side hover cards (agy-powertools + native) and Ctrl+K palette SVG icon + More menu coverage
     assert.match(bridgeSrc, /function renderHoverCards\(/);
     assert.match(bridgeSrc, /function renderPaletteItems\(/);
     assert.match(bridgeSrc, /function ensurePortalObservers\(/);
     assert.match(bridgeSrc, /data-fy1-palette-icon-hidden/);
+    assert.match(bridgeSrc, /fy1-rt-palette-more/);
+    assert.match(bridgeSrc, /function getPopupMountHost\(/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
