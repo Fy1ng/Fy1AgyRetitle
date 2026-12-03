@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.11';
+  const VERSION = '0.6.12';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -976,7 +976,9 @@
 
   function closeRenamePop() {
     if (activeRenamePop) {
-      const parentDlg = activeRenamePop.parentElement?.closest?.('[role="dialog"]');
+      const host = activeRenamePop.parentElement;
+      const parentDlg = host?.closest?.('[role="dialog"]')
+        || host?.querySelector?.('[role="dialog"]:not(.fy1-rt-rename-pop)');
       try { activeRenamePop.remove(); } catch {}
       activeRenamePop = null;
       if (parentDlg && parentDlg.isConnected) {
@@ -1351,7 +1353,15 @@
 
   function getPopupMountHost(anchorOrRow) {
     const dlg = anchorOrRow?.closest?.('[role="dialog"]');
-    return (dlg && dlg.isConnected) ? dlg : document.body;
+    if (dlg && dlg.isConnected) {
+      // Mount on the outer [data-base-ui-portal] (z-index: auto, no stacking context) rather than
+      // inside [role="dialog"] (trapped in fast-pick-viewport's z-4800 stacking context), so our
+      // z-index: 8000 menu paints above Antigravity's body-portaled overlay scrollbar (z-4801).
+      const portal = dlg.closest('[data-base-ui-portal]');
+      if (portal && portal.isConnected) return portal;
+      return dlg;
+    }
+    return document.body;
   }
 
   function isolateDialogOverlay(el) {

@@ -664,6 +664,7 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     assert.match(bridgeSrc, /data-fy1-palette-icon-hidden/);
     assert.match(bridgeSrc, /fy1-rt-palette-more/);
     assert.match(bridgeSrc, /function getPopupMountHost\(/);
+    assert.match(bridgeSrc, /dlg\.closest\('\[data-base-ui-portal\]'\)/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
