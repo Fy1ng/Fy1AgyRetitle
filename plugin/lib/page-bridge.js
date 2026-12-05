@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.7.1';
+  const VERSION = '0.7.2';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -93,10 +93,10 @@
     incomplete: {
       id: 'incomplete',
       emoji: '⏳',
-      label: '未完',
-      menuLabel: '未完结',
+      label: '未完成',
+      menuLabel: '未完成',
       cls: 'fy1-rt-att-incomplete',
-      tooltip: '未完结 · 左键标记完成 · 右键切换状态',
+      tooltip: '未完成 · 左键标记完成 · 右键切换状态',
     },
     unread: {
       id: 'unread',
@@ -1191,7 +1191,7 @@
       appendTooltipMetaRow(
         metaList,
         '<span class="relative flex items-center justify-center shrink-0" style="width:14px;height:14px;"><span class="h-2 w-2 rounded-full" style="background:#EF4444;"></span></span>',
-        meta.isUnread ? '未完结 · 未读' : '未完结',
+        meta.isUnread ? '未完成 · 未读' : '未完成',
       );
     } else if (meta.isUnread) {
       appendTooltipMetaRow(metaList, nativeUnreadDotHtml(14), '未读');
@@ -2463,7 +2463,7 @@
     const choices = [
       { id: 'done', label: '已完成', dot: '#22C55E' },
       { id: 'awaiting_confirmation', label: '待确认', dot: '#F97316' },
-      { id: 'incomplete', label: '未完结', dot: '#EF4444' },
+      { id: 'incomplete', label: '未完成', dot: '#EF4444' },
     ];
 
     for (const ch of choices) {
@@ -3697,7 +3697,7 @@
         const defs = [
           { id: 'all', label: '全部', count: counts.all },
           { id: 'awaiting_confirmation', label: '待确认', count: counts.awaiting_confirmation },
-          { id: 'incomplete', label: '未完', count: counts.incomplete },
+          { id: 'incomplete', label: '未完成', count: counts.incomplete },
           { id: 'unread', label: '待查看', count: counts.unread },
         ];
         for (const d of defs) {
@@ -3764,7 +3764,7 @@
         });
         row.appendChild(a);
 
-        // Left column: line 1 ([optional 待确认/未完 pill] + [16px icon] + [title]) + optional line 2 (14px folder/cloud + project)
+        // Left column: line 1 ([optional 待确认/未完成 pill] + [16px icon] + [title]) + optional line 2 (14px folder/cloud + project)
         const leftOuter = document.createElement('div');
         leftOuter.className = 'relative flex gap-2 grow min-w-0 items-center pointer-events-none';
 
@@ -3776,7 +3776,7 @@
         const top = document.createElement('div');
         top.className = 'flex items-center gap-1.5 min-w-0 w-full';
 
-        // Only pending attention states (待确认 / 未完) show clickable pill; pure unread uses native blue dot on right!
+        // Only pending attention states (待确认 / 未完成) show clickable pill; pure unread uses native blue dot on right!
         if (item.isPendingAttention) {
           const meta = ATTENTION_META[item.kind];
           if (meta) {
@@ -4147,7 +4147,7 @@
         if (existingIcon) existingIcon.remove();
       }
 
-      // 2. Read-only attention status badge (✓ / 待确认 / 未完) before title text
+      // 2. Read-only attention status badge (✓ / 待确认 / 未完成) before title text
       if (attMeta) {
         let attPill = existingAtt;
         if (!attPill) {

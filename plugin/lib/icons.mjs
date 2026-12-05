@@ -97,7 +97,7 @@ export const ATTENTION_STATES = Object.freeze({
   incomplete: {
     id: 'incomplete',
     emoji: '⏳',
-    label: '未完',
+    label: '未完成',
   },
 });
 

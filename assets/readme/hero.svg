@@ -99,10 +99,10 @@
       <text x="82" y="20" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#e4e4e7" text-anchor="middle">2</text>
 
       <!-- Filter Tabs -->
-      <rect x="196" y="2" width="52" height="26" rx="7" fill="#272a35"/>
-      <text x="222" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="middle">全部</text>
-      <text x="284" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#71717a" text-anchor="middle">待确认</text>
-      <text x="348" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#71717a" text-anchor="middle">未完</text>
+      <rect x="190" y="2" width="52" height="26" rx="7" fill="#272a35"/>
+      <text x="216" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="600" fill="#f4f4f6" text-anchor="middle">全部</text>
+      <text x="278" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#71717a" text-anchor="middle">待确认</text>
+      <text x="344" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#71717a" text-anchor="middle">未完成</text>
       <text x="412" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#71717a" text-anchor="middle">待查看</text>
       <text x="478" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#60a5fa" text-anchor="middle">全已读</text>
     </g>
@@ -121,10 +121,10 @@
     <!-- Pending Row 2 -->
     <g transform="translate(18 94)">
       <rect x="0" y="0" width="500" height="40" rx="9" fill="#191b22"/>
-      <rect x="10" y="8" width="48" height="24" rx="6" fill="#450a0a" stroke="#b91c1c" stroke-width="1"/>
-      <text x="34" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="700" fill="#f87171" text-anchor="middle">未完</text>
-      <g transform="translate(68 10) scale(0.8333)" fill="none" stroke="#0284C7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" color="#0284C7"><path d="M4 13h16c0 4-3 7-8 7s-8-3-8-7Z"/><rect x="6" y="9" width="3" height="3"/><rect x="10" y="9" width="3" height="3"/><rect x="14" y="9" width="3" height="3"/><rect x="10" y="5" width="3" height="3"/></g>
-      <text x="98" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="500" fill="#e4e4e7">部署脚本｜多阶段镜像瘦身</text>
+      <rect x="10" y="8" width="60" height="24" rx="6" fill="#450a0a" stroke="#b91c1c" stroke-width="1"/>
+      <text x="40" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="700" fill="#f87171" text-anchor="middle">未完成</text>
+      <g transform="translate(80 10) scale(0.8333)" fill="none" stroke="#0284C7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" color="#0284C7"><path d="M4 13h16c0 4-3 7-8 7s-8-3-8-7Z"/><rect x="6" y="9" width="3" height="3"/><rect x="10" y="9" width="3" height="3"/><rect x="14" y="9" width="3" height="3"/><rect x="10" y="5" width="3" height="3"/></g>
+      <text x="110" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="500" fill="#e4e4e7">部署脚本｜多阶段镜像瘦身</text>
       <text x="484" y="25" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="15" font-weight="500" fill="#71717a" text-anchor="end">4m</text>
     </g>
 
