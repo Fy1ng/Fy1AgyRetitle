@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero.svg" width="100%" alt="Fy1 Agy Retitle: Sidebar organizer and per-project unread manager for Antigravity 2.0 Desktop.">
+  <img src="assets/readme/hero.svg" width="100%" alt="Fy1 AGY Retitle: Sidebar organizer and per-project unread manager for Antigravity 2.0 Desktop.">
 </p>
 
 <p align="center">
@@ -34,14 +34,14 @@
 > <sub>Independent open-source project; not affiliated with or endorsed by Google LLC.</sub>
 
 <p align="center">
-  <img src="assets/readme/before-after.svg" width="100%" alt="Before and after comparison showing noisy default sidebar titles vs Fy1 Agy Retitle with Pending Inbox, vector icons, structured titles, and per-project read/mute buttons.">
+  <img src="assets/readme/before-after.svg" width="100%" alt="Before and after comparison showing noisy default sidebar titles vs Fy1 AGY Retitle with Pending Inbox, vector icons, structured titles, and per-project read/mute buttons.">
 </p>
 
-## Why Fy1 Agy Retitle
+## Why Fy1 AGY Retitle
 
 When you juggle a dozen parallel Antigravity conversations, the default sidebar quickly turns into noise: titles only generate once on turn one, pure text rows look identical, conversations waiting on your confirmation get buried, and automated/high-frequency projects keep spawning unread blue dots with no way to mark a project read or mute it.
 
-Fy1 Agy Retitle restores native-feeling order to the sidebar without reskinning the client:
+Fy1 AGY Retitle restores native-feeling order to the sidebar without reskinning the client:
 
 - **Auto-retitling + 64 dual-layer icons**: Maintains concise `Subject｜Goal` titles in your conversation's language, paired with 32 Lucide task icons + 32 tech-stack vector icons. Falls back cleanly to 32+ semantic emojis when offline or in CLI mode.
 - **Tri-state status pills + top Pending Inbox**: Automatically classifies turns as `Done`, `Awaiting Confirmation`, or `Incomplete`, surfaces them alongside native unread chats at the top of the sidebar, and syncs icons/menus into hover cards and the `Ctrl+K` palette.
@@ -55,7 +55,7 @@ Requires **Antigravity 2.0 Desktop** (Windows / macOS / Linux). Uses your system
 
 Paste this prompt to Antigravity or any local coding agent:
 
-> Please install Fy1 Agy Retitle from https://github.com/Fy1ng/Fy1AgyRetitle. Read README.md and docs/INSTALL_AGENT.md first, run the bundled install script using existing Node.js or Antigravity's bundled agy-node, keep all existing plugins, settings, and chats intact, and do not force-quit the running client. Run `doctor` afterward and tell me the result.
+> Please install Fy1 AGY Retitle from https://github.com/Fy1ng/Fy1AgyRetitle. Read README.md and docs/INSTALL_AGENT.md first, run the bundled install script using existing Node.js or Antigravity's bundled agy-node, keep all existing plugins, settings, and chats intact, and do not force-quit the running client. Run `doctor` afterward and tell me the result.
 
 ### Option 2: Command Line
 

@@ -1,6 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
-  <title id="title">原版侧边栏 vs 装上 Fy1 Agy Retitle 后</title>
+  <title id="title">原版侧边栏 vs 装上 Fy1 AGY Retitle 后</title>
   <desc id="desc">对比安装前后的侧边栏：安装前标题杂乱、无图标区分、未读蓝点散落且无法按项目静音；安装后顶部聚合待处理事项、统一高清 SVG 图标与「对象｜目标」标题，并支持单项目一键已读与未读免打扰。</desc>
+  <defs>
+    <clipPath id="baAgyArchClip"><path d="M85.9734 89.3438C91.2234 93.2812 99.0984 90.6562 91.8796 83.4375C70.2234 62.4375 74.8171 4.6875 47.9109 4.6875C21.0046 4.6875 25.5984 62.4375 3.94213 83.4375C-3.93287 91.3125 4.59838 93.2812 9.84838 89.3438C30.1921 75.5625 28.8796 51.2812 47.9109 51.2812C66.9421 51.2812 65.6296 75.5625 85.9734 89.3438Z"/></clipPath>
+    <radialGradient id="baAgyGreen" cx="14" cy="40" r="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B95C" stop-opacity="1"/>
+      <stop offset="52%" stop-color="#00B95C" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#00B95C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="baAgyYellow" cx="34" cy="8" r="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE432" stop-opacity="0.98"/>
+      <stop offset="52%" stop-color="#FBBC04" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="baAgyRed" cx="82" cy="18" r="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FC413D" stop-opacity="1"/>
+      <stop offset="48%" stop-color="#FC413D" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FC413D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="baAgyBlueLow" cx="48" cy="76" r="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3186FF" stop-opacity="1"/>
+      <stop offset="62%" stop-color="#3186FF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#3186FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="baAgyBlueGlow" cx="82" cy="58" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#749BFF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#749BFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
 
   <rect width="1200" height="440" rx="24" fill="#0d0d0f"/>
   <rect x="1" y="1" width="1198" height="438" rx="23" fill="none" stroke="#292b33" stroke-width="2"/>
@@ -61,8 +88,12 @@
   <!-- Right Panel: After -->
   <g transform="translate(640 28)">
     <text x="4" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">装上</text>
-    <path d="M59.4 28.9 61 17.9H67.4L67.9 15H61.4L62.4 7.5H70.1L70.5 4.7H59.7L56.3 28.9ZM76.8 28.1 83 10.6H80L76.4 21.9C76 23.1 75.6 24.3 75.2 25.5C75.2 24.3 75.1 23.1 75 21.9L74.2 10.6H71.2L73.2 29.8C72.8 31.4 71.8 32.5 70.5 32.5C69.8 32.5 69.1 32.4 68.4 32.1L68 34.7C68.9 35.1 69.8 35.2 70.7 35.2C73.9 35.2 75 33.2 76.8 28.1ZM87.9 28.9 91.3 5.1 89.3 5C88.5 5.7 87 6.4 85.8 6.6L85.6 8.9C86.4 8.9 87.2 8.8 87.8 8.6L85 28.9ZM109.8 28.9H113L110.2 4.7H107.1L98 28.9H101.2L104 21.1H109ZM106.2 14.5C106.7 13.2 107.5 10.7 108 9.1C107.9 10.7 108.2 13.2 108.4 14.8L108.7 18.3H104.9ZM126.3 27.2 128.7 10.6H125.8L125.6 12.2C125 11 124 10.3 122.6 10.3C119.7 10.3 117.3 13.2 116.5 19.3C115.5 26.9 117.6 29.2 120.3 29.2C121.5 29.2 122.6 28.4 123.5 27.2C123.2 31 121.8 32.4 120.1 32.4C118.9 32.4 117.9 31.5 117.4 29.9L114.6 30.8C115.4 33.5 117.3 35.2 119.8 35.2C123.8 35.2 125.6 32.3 126.3 27.2ZM119.5 19.6C120 16 121 13 122.9 13C124.3 13 125 14.3 125 16.1L124 22.8C123.5 24.7 122.5 26.5 121.1 26.5C118.9 26.5 119 23.5 119.5 19.6ZM137 28.1 143.3 10.6H140.3L136.6 21.9C136.2 23.1 135.8 24.3 135.4 25.5C135.4 24.3 135.3 23.1 135.3 21.9L134.4 10.6H131.5L133.5 29.8C133 31.4 132 32.5 130.7 32.5C130 32.5 129.3 32.4 128.6 32.1L128.2 34.7C129.2 35.1 130 35.2 130.9 35.2C134.1 35.2 135.2 33.2 137 28.1ZM153.4 28.9 154.9 17.9H156.3C156.4 17.9 156.5 17.9 156.6 17.9L159.8 28.9H163L159.5 17.4C162.4 16.5 164.4 14.4 164.8 11.5C165.3 7.2 163 4.7 158.1 4.7H153.8L150.4 28.9ZM158 7.5C160.6 7.5 161.9 8.9 161.6 11.1C161.2 13.5 159.6 15 156.3 15H155.3L156.4 7.5ZM177.4 23.9 174.7 23.6C174.1 25.5 173 26.5 171.6 26.5C169.2 26.5 169.2 23.6 169.6 20.5H178C178.9 14.1 178.1 10.3 173.7 10.3C169.5 10.3 167.5 14.1 166.8 19.6C166.1 25.1 166.8 29.2 171.3 29.2C174.2 29.2 176.4 27.3 177.4 23.9ZM173.4 13C175.2 13 175.5 15.2 175.3 18H170C170.6 14.7 171.7 13 173.4 13ZM181.3 23.6C180.3 30 184.6 29.8 187.7 28.4L186.8 25.9C186.3 26.3 185.7 26.5 185.2 26.5C184.1 26.5 183.9 25.4 184.2 23.3L185.7 13.2H189.1L189.5 10.6H186.1L186.9 5.6H184.1L183.3 10.6H181.3L181 13.2H182.9ZM194.4 8.6C195.7 8.6 196.4 7.8 196.5 6.6C196.7 5.4 196.1 4.5 195 4.5C193.7 4.5 193.1 5.4 192.9 6.6C192.7 7.8 193.3 8.6 194.4 8.6ZM193 28.9 195.6 10.6H192.7L190.1 28.9ZM198.1 23.6C197.1 30 201.4 29.8 204.5 28.4L203.6 25.9C203.1 26.3 202.5 26.5 202 26.5C200.9 26.5 200.7 25.4 201 23.3L202.5 13.2H205.9L206.3 10.6H202.9L203.7 5.6H200.9L200.1 10.6H198.1L197.7 13.2H199.7ZM209.8 28.9 213.4 3.7H210.5L206.9 28.9ZM225.4 23.9 222.8 23.6C222.1 25.5 221.1 26.5 219.6 26.5C217.3 26.5 217.3 23.6 217.6 20.5H226C226.9 14.1 226.1 10.3 221.7 10.3C217.5 10.3 215.6 14.1 214.9 19.6C214.2 25.1 214.8 29.2 219.4 29.2C222.2 29.2 224.5 27.3 225.4 23.9ZM221.5 13C223.3 13 223.6 15.2 223.3 18H218C218.7 14.7 219.8 13 221.5 13Z" fill="#f4f4f6" stroke="#f4f4f6" stroke-width="0.95" stroke-linejoin="round" paint-order="stroke fill" aria-label="Fy1 Agy Retitle"/>
-    <text x="235" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">后</text>
+    <g aria-label="Fy1 AGY Retitle">
+      <path d="M59.4 28.9 61 17.9H67.4L67.9 15H61.4L62.4 7.5H70.1L70.5 4.7H59.7L56.3 28.9ZM76.8 28.1 83 10.6H80L76.4 21.9C76 23.1 75.6 24.3 75.2 25.5C75.2 24.3 75.1 23.1 75 21.9L74.2 10.6H71.2L73.2 29.8C72.8 31.4 71.8 32.5 70.5 32.5C69.8 32.5 69.1 32.4 68.4 32.1L68 34.7C68.9 35.1 69.8 35.2 70.7 35.2C73.9 35.2 75 33.2 76.8 28.1ZM87.9 28.9 91.3 5.1 89.3 5C88.5 5.7 87 6.4 85.8 6.6L85.6 8.9C86.4 8.9 87.2 8.8 87.8 8.6L85 28.9Z" fill="#f4f4f6" stroke="#f4f4f6" stroke-width="0.95" stroke-linejoin="round" paint-order="stroke fill"/>
+      <g transform="translate(109.32 16.78) scale(0.27) translate(-47.91 -47.95)"><g clip-path="url(#baAgyArchClip)"><rect x="0" y="0" width="96" height="96" fill="#3186FF"/><rect x="0" y="0" width="96" height="96" fill="url(#baAgyGreen)"/><rect x="0" y="0" width="96" height="96" fill="url(#baAgyYellow)"/><rect x="0" y="0" width="96" height="96" fill="url(#baAgyRed)"/><rect x="0" y="0" width="96" height="96" fill="url(#baAgyBlueLow)"/><rect x="0" y="0" width="96" height="96" fill="url(#baAgyBlueGlow)"/><rect x="0" y="0" width="96" height="96" fill="url(#baAgyYellow)" opacity="0.28"/></g></g>
+      <path d="M130.4 28.9 131.9 17.9H133.3C133.4 17.9 133.5 17.9 133.6 17.9L136.8 28.9H140L136.5 17.4C139.4 16.5 141.4 14.4 141.8 11.5C142.3 7.2 140 4.7 135.1 4.7H130.8L127.4 28.9ZM135 7.5C137.6 7.5 138.9 8.9 138.6 11.1C138.2 13.5 136.6 15 133.3 15H132.3L133.4 7.5ZM154.4 23.9 151.7 23.6C151.1 25.5 150 26.5 148.6 26.5C146.2 26.5 146.2 23.6 146.6 20.5H155C155.9 14.1 155.1 10.3 150.7 10.3C146.5 10.3 144.5 14.1 143.8 19.6C143.1 25.1 143.8 29.2 148.3 29.2C151.2 29.2 153.4 27.3 154.4 23.9ZM150.4 13C152.2 13 152.5 15.2 152.3 18H147C147.6 14.7 148.7 13 150.4 13ZM158.3 23.6C157.3 30 161.6 29.8 164.7 28.4L163.8 25.9C163.3 26.3 162.7 26.5 162.2 26.5C161.1 26.5 160.9 25.4 161.2 23.3L162.7 13.2H166.1L166.5 10.6H163.1L163.9 5.6H161.1L160.3 10.6H158.3L158 13.2H159.9ZM171.4 8.6C172.7 8.6 173.4 7.8 173.5 6.6C173.7 5.4 173.1 4.5 172 4.5C170.7 4.5 170.1 5.4 169.9 6.6C169.7 7.8 170.3 8.6 171.4 8.6ZM170 28.9 172.6 10.6H169.7L167.1 28.9ZM175.1 23.6C174.1 30 178.4 29.8 181.5 28.4L180.6 25.9C180.1 26.3 179.5 26.5 179 26.5C177.9 26.5 177.7 25.4 178 23.3L179.5 13.2H182.9L183.3 10.6H179.9L180.7 5.6H177.9L177.1 10.6H175.1L174.7 13.2H176.7ZM186.8 28.9 190.4 3.7H187.5L183.9 28.9ZM202.4 23.9 199.8 23.6C199.1 25.5 198.1 26.5 196.6 26.5C194.3 26.5 194.3 23.6 194.6 20.5H203C203.9 14.1 203.1 10.3 198.7 10.3C194.5 10.3 192.6 14.1 191.9 19.6C191.2 25.1 191.8 29.2 196.4 29.2C199.2 29.2 201.5 27.3 202.4 23.9ZM198.5 13C200.3 13 200.6 15.2 200.3 18H195C195.7 14.7 196.8 13 198.5 13Z" fill="#f4f4f6" stroke="#f4f4f6" stroke-width="0.95" stroke-linejoin="round" paint-order="stroke fill"/>
+    </g>
+    <text x="211" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">后</text>
     <rect x="364" y="6" width="160" height="28" rx="14" fill="#064e3b" stroke="#059669" stroke-width="1"/>
     <text x="444" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#34d399" text-anchor="middle">1:1 原生视觉秩序</text>
 

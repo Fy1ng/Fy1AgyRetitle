@@ -1,4 +1,4 @@
-# Agent 自动安装指南 (`Fy1 Agy Retitle`)
+# Agent 自动安装指南 (`Fy1 AGY Retitle`)
 
 本文档面向受用户委托安装 `fy1-agy-retitle` 的 AI Agent（如 Antigravity 桌面端、Claude Code、Codex CLI 等）。请严格遵守以下安全边界与步骤。
 

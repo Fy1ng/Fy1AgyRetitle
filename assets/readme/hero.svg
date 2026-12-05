@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="450" viewBox="0 0 1200 450" role="img" aria-labelledby="title desc">
-  <title id="title">Fy1 Agy Retitle</title>
+  <title id="title">Fy1 AGY Retitle</title>
   <desc id="desc">Antigravity 2.0 侧边栏秩序与未读管家：自动维护「对象｜目标」标题与 64 枚高清 SVG 图标，提供顶部待处理收件箱与单项目一键已读、未读免打扰，零依赖且不修改安装包。</desc>
   <defs>
     <linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
@@ -10,6 +10,31 @@
       <stop offset="0%" stop-color="#fde047"/>
       <stop offset="100%" stop-color="#fb923c"/>
     </linearGradient>
+    <clipPath id="heroAgyArchClip"><path d="M85.9734 89.3438C91.2234 93.2812 99.0984 90.6562 91.8796 83.4375C70.2234 62.4375 74.8171 4.6875 47.9109 4.6875C21.0046 4.6875 25.5984 62.4375 3.94213 83.4375C-3.93287 91.3125 4.59838 93.2812 9.84838 89.3438C30.1921 75.5625 28.8796 51.2812 47.9109 51.2812C66.9421 51.2812 65.6296 75.5625 85.9734 89.3438Z"/></clipPath>
+    <radialGradient id="heroAgyGreen" cx="14" cy="40" r="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B95C" stop-opacity="1"/>
+      <stop offset="52%" stop-color="#00B95C" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#00B95C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroAgyYellow" cx="34" cy="8" r="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE432" stop-opacity="0.98"/>
+      <stop offset="52%" stop-color="#FBBC04" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroAgyRed" cx="82" cy="18" r="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FC413D" stop-opacity="1"/>
+      <stop offset="48%" stop-color="#FC413D" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FC413D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroAgyBlueLow" cx="48" cy="76" r="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3186FF" stop-opacity="1"/>
+      <stop offset="62%" stop-color="#3186FF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#3186FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroAgyBlueGlow" cx="82" cy="58" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#749BFF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#749BFF" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
   <rect width="1200" height="450" rx="26" fill="#0d0d0f"/>
@@ -29,8 +54,12 @@
     </g>
     <text x="52" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="600" fill="#9ca3af" letter-spacing="0.4">ANTIGRAVITY 2.0 · 侧边栏秩序与未读管家</text>
 
-    <!-- Main Title (Smiley Sans / 得意黑 bold vector outline) -->
-    <path d="M9.8 130.6 14.2 99H32.8L34.1 90.8H15.4L18.4 69.3H40.3L41.6 61.1H10.7L0.9 130.6ZM59.2 128.3 77 78.1H68.4L58 110.5C56.8 113.9 55.7 117.3 54.6 120.8C54.5 117.3 54.3 113.9 54.1 110.5L51.8 78.1H43.2L48.9 133.2C47.5 137.7 44.9 140.9 41 140.9C38.9 140.9 37.1 140.5 35 139.9L33.8 147.3C36.6 148.3 39.1 148.6 41.6 148.6C50.7 148.6 53.9 143 59.2 128.3ZM90.5 130.6 100.2 62.4 94.7 62C92.3 64 87.8 66.1 84.5 66.6L84 73.3C86.2 73.2 88.4 72.9 90.4 72.3L82.2 130.6ZM152.4 130.6H161.4L153.6 61.1H144.5L118.6 130.6H127.8L135.6 108.3H150.1ZM142.1 89.3C143.4 85.4 145.9 78.4 147.1 73.8C147 78.3 147.8 85.6 148.2 90.2L149.3 100.1H138.3ZM199.2 125.6 206 78.1H197.7L197.1 82.6C195.4 79.2 192.5 77.3 188.7 77.3C180.3 77.3 173.5 85.6 171.1 103.1C168.1 124.7 174.3 131.4 181.9 131.4C185.5 131.4 188.6 129.2 191.2 125.7C190.2 136.6 186.4 140.7 181.4 140.7C178 140.7 175.1 138 173.7 133.3L165.6 135.9C167.9 143.9 173.4 148.6 180.6 148.6C192 148.6 197.2 140.3 199.2 125.6ZM179.6 104C181 93.7 184.1 85.1 189.5 85.1C193.4 85.1 195.5 88.8 195.4 94L192.7 113.2C191.3 118.5 188.4 123.7 184.2 123.7C178.1 123.7 178.2 115.1 179.6 104ZM229.5 128.3 247.4 78.1H238.8L228.3 110.5C227.2 113.9 226 117.3 224.9 120.8C224.8 117.3 224.7 113.9 224.4 110.5L222.1 78.1H213.6L219.3 133.2C217.9 137.7 215.2 140.9 211.3 140.9C209.3 140.9 207.4 140.5 205.3 139.9L204.1 147.3C207 148.3 209.4 148.6 211.9 148.6C221.1 148.6 224.2 143 229.5 128.3ZM275.4 130.6 279.8 99H283.8C284.1 99 284.3 99 284.6 99L293.7 130.6H302.9L292.9 97.7C301.3 95.1 307 89 308.1 80.7C309.7 68.5 302.9 61.1 289 61.1H276.5L266.8 130.6ZM288.6 69.2C296.1 69.2 299.7 73.2 298.9 79.6C297.9 86.5 293.4 90.8 283.8 90.8H281L284 69.2ZM343.8 116.4 336.1 115.3C334.3 120.9 331.3 123.7 327.2 123.7C320.4 123.7 320.4 115.4 321.4 106.5H345.5C348.1 88.2 345.7 77.3 333.2 77.3C321.1 77.3 315.5 88.2 313.5 104C311.5 119.8 313.3 131.4 326.4 131.4C334.6 131.4 341 125.9 343.8 116.4ZM332.5 85C337.6 85 338.5 91.2 337.7 99.4H322.5C324.4 90 327.6 85 332.5 85ZM354.5 115.4C351.7 133.7 364 133.2 372.9 129.1L370.2 122.1C368.8 123.1 367.2 123.7 365.8 123.7C362.6 123.7 361.9 120.7 362.8 114.4L367.1 85.7H376.9L378.1 78.1H368.3L370.5 63.7H362.6L360.3 78.1H354.7L353.6 85.7H359.1ZM391.7 72.4C395.3 72.4 397.2 70 397.7 66.6C398.3 63.2 396.5 60.7 393.3 60.7C389.7 60.7 387.8 63.2 387.3 66.6C386.7 70 388.5 72.4 391.7 72.4ZM387.6 130.6 395 78.1H386.7L379.3 130.6ZM401.7 115.4C398.9 133.7 411.2 133.2 420.1 129.1L417.4 122.1C416 123.1 414.4 123.7 413 123.7C409.8 123.7 409.1 120.7 410 114.4L414.3 85.7H424.1L425.3 78.1H415.5L417.7 63.7H409.8L407.5 78.1H401.9L400.7 85.7H406.3ZM434.9 130.6 445.1 58.3H436.8L426.5 130.6ZM479.2 116.4 471.5 115.3C469.7 120.9 466.7 123.7 462.6 123.7C455.9 123.7 455.8 115.4 456.8 106.5H480.9C483.5 88.2 481.1 77.3 468.6 77.3C456.5 77.3 450.9 88.2 448.9 104C446.9 119.8 448.7 131.4 461.8 131.4C470 131.4 476.4 125.9 479.2 116.4ZM467.9 85C473.1 85 473.9 91.2 473.1 99.4H457.9C459.8 90 463 85 467.9 85Z" fill="#f4f4f6" stroke="#f4f4f6" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke fill" aria-label="Fy1 Agy Retitle"/>
+    <!-- Main Title (Bold Smiley Sans Fy1 + Upright Optically-Centered Official Antigravity Arch + Retitle) -->
+    <g aria-label="Fy1 AGY Retitle">
+      <path d="M10.5 132.8 15.2 99H35.1L36.4 90.2H16.5L19.7 67.3H43.1L44.5 58.4H11.4L1 132.8ZM63.3 130.4 82.5 76.6H73.3L62 111.2C60.8 114.9 59.6 118.6 58.4 122.3C58.4 118.6 58.2 114.9 57.9 111.2L55.4 76.6H46.3L52.4 135.6C50.9 140.4 48 143.8 43.9 143.8C41.7 143.8 39.7 143.3 37.5 142.7L36.2 150.6C39.2 151.7 41.9 152.1 44.6 152.1C54.3 152.1 57.7 146 63.3 130.4ZM96.9 132.8 107.2 59.8 101.3 59.3C98.8 61.6 94 63.8 90.5 64.3L89.9 71.5C92.3 71.4 94.6 71 96.7 70.4L88 132.8Z" fill="#f4f4f6" stroke="#f4f4f6" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke fill"/>
+      <g transform="translate(162.65 95.59) scale(0.83) translate(-47.91 -47.95)"><g clip-path="url(#heroAgyArchClip)"><rect x="0" y="0" width="96" height="96" fill="#3186FF"/><rect x="0" y="0" width="96" height="96" fill="url(#heroAgyGreen)"/><rect x="0" y="0" width="96" height="96" fill="url(#heroAgyYellow)"/><rect x="0" y="0" width="96" height="96" fill="url(#heroAgyRed)"/><rect x="0" y="0" width="96" height="96" fill="url(#heroAgyBlueLow)"/><rect x="0" y="0" width="96" height="96" fill="url(#heroAgyBlueGlow)"/><rect x="0" y="0" width="96" height="96" fill="url(#heroAgyYellow)" opacity="0.28"/></g></g>
+      <path d="M227.3 132.8 232 99H236.3C236.6 99 236.8 99 237.1 99L246.9 132.8H256.7L246 97.6C255 94.9 261 88.3 262.2 79.4C264 66.3 256.7 58.4 241.8 58.4H228.5L218.1 132.8ZM241.4 67.1C249.5 67.1 253.3 71.4 252.4 78.2C251.4 85.7 246.5 90.3 236.3 90.3H233.3L236.5 67.1ZM300.4 117.6 292.3 116.4C290.3 122.4 287.1 125.4 282.7 125.4C275.5 125.4 275.4 116.6 276.5 107H302.3C305 87.4 302.6 75.7 289.1 75.7C276.2 75.7 270.2 87.4 268.1 104.3C265.9 121.3 267.9 133.7 281.9 133.7C290.7 133.7 297.5 127.8 300.4 117.6ZM288.4 84C293.9 84 294.8 90.6 294 99.5H277.7C279.7 89.3 283.1 84 288.4 84ZM312 116.5C308.9 136.1 322.2 135.6 331.7 131.2L328.8 123.7C327.2 124.8 325.6 125.4 324.1 125.4C320.6 125.4 319.9 122.2 320.9 115.5L325.5 84.7H336L337.2 76.6H326.8L329.1 61.2H320.6L318.2 76.6H312.2L311 84.7H316.9ZM351.8 70.6C355.6 70.6 357.7 68 358.3 64.3C358.8 60.7 357 58.1 353.5 58.1C349.7 58.1 347.6 60.7 347 64.3C346.5 68 348.3 70.6 351.8 70.6ZM347.4 132.8 355.3 76.6H346.4L338.5 132.8ZM362.5 116.5C359.5 136.1 372.7 135.6 382.2 131.2L379.4 123.7C377.8 124.8 376.1 125.4 374.7 125.4C371.2 125.4 370.4 122.2 371.4 115.5L376 84.7H386.5L387.7 76.6H377.3L379.6 61.2H371.2L368.8 76.6H362.7L361.5 84.7H367.5ZM398.1 132.8 409 55.5H400.1L389.1 132.8ZM445.5 117.6 437.3 116.4C435.3 122.4 432.1 125.4 427.7 125.4C420.5 125.4 420.4 116.6 421.5 107H447.3C450.1 87.4 447.6 75.7 434.1 75.7C421.2 75.7 415.2 87.4 413.1 104.3C411 121.3 412.9 133.7 426.9 133.7C435.7 133.7 442.5 127.8 445.5 117.6ZM433.4 84C438.9 84 439.9 90.6 439 99.5H422.7C424.8 89.3 428.2 84 433.4 84Z" fill="#f4f4f6" stroke="#f4f4f6" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke fill"/>
+    </g>
 
     <!-- Value Proposition (2 crisp lines) -->
     <text x="0" y="186" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="23" font-weight="500" fill="#d4d4d8">自动起名与 64 枚高清 SVG 图标，</text>

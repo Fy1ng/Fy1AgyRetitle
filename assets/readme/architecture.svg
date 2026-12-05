@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="450" viewBox="0 0 1200 450" role="img" aria-labelledby="title desc">
-  <title id="title">Fy1 Agy Retitle 运行时架构</title>
+  <title id="title">Fy1 AGY Retitle 运行时架构</title>
   <desc id="desc">左侧 Antigravity 2.0 桌面端通过 PreInvocation 和 Stop Hook 异步通知本地纯 Node Sidecar；中间 Sidecar 负责命名引擎、三级写回与 CDP 零冲突热刷新，并维护本地快照账本；右侧可在 OpenAI 兼容 API、agy CLI 和 codex CLI 三类模型后端间自由切换。</desc>
 
   <rect width="1200" height="450" rx="24" fill="#0d0d0f"/>
