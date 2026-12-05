@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero.svg" width="100%" alt="Fy1 AGY Retitle: Antigravity 2.0 侧边栏秩序与未读管家。自动维护「对象｜目标」标题与 64 枚高清 SVG 图标，顶部汇总待处理会话，支持单项目一键已读与未读免打扰。">
+  <img src="assets/readme/hero.svg" width="100%" alt="Fy1 Agy Retitle: Antigravity 2.0 侧边栏秩序与未读管家。自动维护「对象｜目标」标题与 64 枚高清 SVG 图标，顶部汇总待处理会话，支持单项目一键已读与未读免打扰。">
 </p>
 
 <p align="center">
@@ -36,14 +36,14 @@
 > <sub>独立开源项目，与 Google LLC 无隶属或背书关系；文中对 “Antigravity” 与 “Google” 的提及仅用于兼容性说明。</sub>
 
 <p align="center">
-  <img src="assets/readme/before-after.svg" width="100%" alt="原版侧边栏与装上 Fy1 AGY Retitle 后的对比：左侧标题杂乱、无图标区分、定时项目持续冒蓝点且无法单独静音；右侧顶部聚合待处理事项、统一高清 SVG 图标与对象｜目标标题，并在项目标题行提供一键已读与免打扰开关。">
+  <img src="assets/readme/before-after.svg" width="100%" alt="原版侧边栏与装上 Fy1 Agy Retitle 后的对比：左侧标题杂乱、无图标区分、定时项目持续冒蓝点且无法单独静音；右侧顶部聚合待处理事项、统一高清 SVG 图标与对象｜目标标题，并在项目标题行提供一键已读与免打扰开关。">
 </p>
 
 ## 这是什么
 
 在 Antigravity 2.0 里同时开着十几个并行会话时，原版侧边栏很快就会失控：默认只在第一轮起一个英文短语标题，聊着聊着换了主题也不更新；满屏纯文字分不清哪条在修 Bug、哪条在配环境；哪几条停在「等你确认」或「还没收尾」得一个个点进去翻；定时任务类项目更是天天冒未读蓝点，却没法按项目一键已读或单独静音。
 
-Fy1 AGY Retitle 把左侧边栏的秩序一次理顺，同时坚持**1:1 复刻客户端原生视觉**，不破坏原版审美：
+Fy1 Agy Retitle 把左侧边栏的秩序一次理顺，同时坚持**1:1 复刻客户端原生视觉**，不破坏原版审美：
 
 - **自动命名 + 双层高清图标**：每轮对话结束在后台静默维护「`对象｜目标`」格式标题，搭配 32 类任务图标 + 32 个常见技术栈矢量图标；离线或 CLI 下自动无损退化为底层语义 Emoji。
 - **三态任务角标 + 顶部「待处理」收件箱**：自动识别 `✅ 已完成`、`❓ 待确认`、`⏳ 未完`，与原生未读蓝点一起汇总到侧边栏顶部，支持一键切换状态或已读。
@@ -51,7 +51,7 @@ Fy1 AGY Retitle 把左侧边栏的秩序一次理顺，同时坚持**1:1 复刻�
 
 ## 和原版和其他改名插件相比
 
-| | 原版 Antigravity | 纯 Hook 改名插件 | Fy1 AGY Retitle |
+| | 原版 Antigravity | 纯 Hook 改名插件 | Fy1 Agy Retitle |
 | --- | --- | --- | --- |
 | 标题维护 | 仅首轮起一次，常为英文 | 每轮后台改名，通常仅 8 类 Emoji | 首轮抢跑占位 + 每轮按需更新，**32 语义 + 32 技术栈双层 SVG** |
 | 侧边栏生效速度 | — | 多依赖 `.pbtxt` 落盘，刷新有延迟 | RPC → 本机 CDP 秒级热刷 → `.pbtxt` 兜底 |
@@ -73,7 +73,7 @@ Fy1 AGY Retitle 把左侧边栏的秩序一次理顺，同时坚持**1:1 复刻�
 
 把下面这段话直接发给 Antigravity 或其他可执行本地命令的 Agent：
 
-> 请帮我安装 Fy1 AGY Retitle：https://github.com/Fy1ng/Fy1AgyRetitle 。先阅读 README.md 和 docs/INSTALL_AGENT.md，使用项目自带的 install 脚本完成安装，优先复用已有 Node.js 或 Antigravity 自带的 agy-node。保留我现有的其他插件、配置与聊天记录，不要强制退出当前客户端；安装完成后运行一次 doctor 检查并告诉我结果，需要重启时最后提醒我。
+> 请帮我安装 Fy1 Agy Retitle：https://github.com/Fy1ng/Fy1AgyRetitle 。先阅读 README.md 和 docs/INSTALL_AGENT.md，使用项目自带的 install 脚本完成安装，优先复用已有 Node.js 或 Antigravity 自带的 agy-node。保留我现有的其他插件、配置与聊天记录，不要强制退出当前客户端；安装完成后运行一次 doctor 检查并告诉我结果，需要重启时最后提醒我。
 
 详细步骤与安全边界见 [Agent 安装指南](docs/INSTALL_AGENT.md)。
 
@@ -263,7 +263,7 @@ node $RUN configure --provider openai --base-url https://api.deepseek.com/v1 --a
 
 <br>
 
-可以。Fy1 AGY Retitle 专注左侧边栏的会话标题、图标、待处理聚合与单项目未读控制，所有注入节点独立标记且遵循原生样式变量，实测可与 `agy-powertools` 等插件和平共存。唯一需要注意的是：**不要同时启用其他依赖 `Stop` Hook 改标题的插件**（如 `oil-agy-title`），以免两个插件互相覆盖标题。
+可以。Fy1 Agy Retitle 专注左侧边栏的会话标题、图标、待处理聚合与单项目未读控制，所有注入节点独立标记且遵循原生样式变量，实测可与 `agy-powertools` 等插件和平共存。唯一需要注意的是：**不要同时启用其他依赖 `Stop` Hook 改标题的插件**（如 `oil-agy-title`），以免两个插件互相覆盖标题。
 
 </details>
 
