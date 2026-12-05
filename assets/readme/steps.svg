@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">三步上手 Fy1 AGY Retitle</title>
+  <desc id="desc">第一步一键安装插件，第二步正常对话或预览整理旧会话，第三步侧边栏自动获得高清 SVG 图标、待处理聚合与项目未读管理。</desc>
+
+  <rect width="1200" height="300" rx="24" fill="#0d0d0f"/>
+  <rect x="1" y="1" width="1198" height="298" rx="23" fill="none" stroke="#292b33" stroke-width="2"/>
+
+  <!-- Step 1 -->
+  <g transform="translate(44 34)">
+    <rect x="0" y="0" width="344" height="232" rx="16" fill="#16171d" stroke="#2b2e3a" stroke-width="1.5"/>
+    <rect x="24" y="24" width="44" height="28" rx="8" fill="#1e3a8a"/>
+    <text x="46" y="44" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="17" font-weight="700" fill="#93c5fd" text-anchor="middle">01</text>
+    <text x="82" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="24" font-weight="700" fill="#f4f4f6">一键安装插件</text>
+    <text x="24" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" fill="#9ca3af">把安装口令直接发给 Antigravity，</text>
+    <text x="24" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" fill="#9ca3af">或终端运行安装脚本。</text>
+    <rect x="24" y="154" width="296" height="50" rx="10" fill="#0d0e12" stroke="#2c303e" stroke-width="1.2"/>
+    <text x="40" y="185" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#60a5fa">./install.ps1</text>
+    <text x="196" y="185" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#71717a">/ install.sh</text>
+  </g>
+
+  <path d="M402 140 L416 150 L402 160" stroke="#525660" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <g transform="translate(428 34)">
+    <rect x="0" y="0" width="344" height="232" rx="16" fill="#16171d" stroke="#2b2e3a" stroke-width="1.5"/>
+    <rect x="24" y="24" width="44" height="28" rx="8" fill="#3b0764"/>
+    <text x="46" y="44" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="17" font-weight="700" fill="#d8b4fe" text-anchor="middle">02</text>
+    <text x="82" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="24" font-weight="700" fill="#f4f4f6">正常开聊自动命名</text>
+    <text x="24" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" fill="#9ca3af">每轮结束后台静默提炼标题，</text>
+    <text x="24" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" fill="#9ca3af">旧会话可先干跑预览再带快照整理。</text>
+    <rect x="24" y="154" width="296" height="50" rx="10" fill="#0d0e12" stroke="#2c303e" stroke-width="1.2"/>
+    <text x="40" y="185" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#c084fc">batch --limit 20</text>
+    <text x="296" y="185" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#71717a" text-anchor="end">先预览</text>
+  </g>
+
+  <path d="M786 140 L800 150 L786 160" stroke="#525660" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <g transform="translate(812 34)">
+    <rect x="0" y="0" width="344" height="232" rx="16" fill="#16171d" stroke="#2b2e3a" stroke-width="1.5"/>
+    <rect x="24" y="24" width="44" height="28" rx="8" fill="#064e3b"/>
+    <text x="46" y="44" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="17" font-weight="700" fill="#6ee7b7" text-anchor="middle">03</text>
+    <text x="82" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="24" font-weight="700" fill="#f4f4f6">侧栏与未读即刻有序</text>
+    <text x="24" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" fill="#9ca3af">顶部集中处理待确认与未读，</text>
+    <text x="24" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" fill="#9ca3af">项目行悬停一键已读或开启免打扰。</text>
+    <rect x="24" y="154" width="296" height="50" rx="10" fill="#0d0e12" stroke="#065f46" stroke-width="1.2"/>
+    <circle cx="46" cy="179" r="5" fill="#10b981"/>
+    <text x="62" y="185" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" font-weight="600" fill="#34d399">全程可随时 undo 一键撤销</text>
+  </g>
+</svg>

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">原版侧边栏 vs 装上 Fy1 AGY Retitle 后</title>
+  <desc id="desc">对比安装前后的侧边栏：安装前标题杂乱、无图标区分、未读蓝点散落且无法按项目静音；安装后顶部聚合待处理事项、统一高清 SVG 图标与「对象｜目标」标题，并支持单项目一键已读与未读免打扰。</desc>
+
+  <rect width="1200" height="440" rx="24" fill="#0d0d0f"/>
+  <rect x="1" y="1" width="1198" height="438" rx="23" fill="none" stroke="#292b33" stroke-width="2"/>
+
+  <!-- Left Panel: Before -->
+  <g transform="translate(36 28)">
+    <text x="4" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#a1a1aa">原版侧边栏</text>
+    <rect x="364" y="6" width="160" height="28" rx="14" fill="#251d1a" stroke="#5c3a21" stroke-width="1"/>
+    <text x="444" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#f59e0b" text-anchor="middle">会话一多，全靠猜</text>
+
+    <rect x="0" y="48" width="524" height="336" rx="16" fill="#15161b" stroke="#2a2d37" stroke-width="1.4"/>
+
+    <!-- Project A (Before) -->
+    <g transform="translate(18 66)">
+      <g transform="translate(8 24) scale(0.02083)"><path d="M172.31-180Q142-180 121-201t-21-51.31V-707.69Q100-738 121-759t51.31-21H391.92l80,80H787.69Q818-700 839-679t21,51.31v375.38Q860-222 839-201t-51.31,21H172.31Zm0-60H787.69q5.39,0 8.85-3.46t3.46-8.85V-627.69q0-5.39-3.46-8.85T787.69-640H447.38l-80-80H172.31q-5.39,0-8.85,3.46T160-707.69v455.38q0,5.39 3.46,8.85t8.85,3.46Z" fill="#71717a"/></g>
+      <text x="36" y="21" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="600" fill="#9ca3af">web-shop</text>
+      <g transform="translate(432 22) scale(0.01875)"><path d="M480-189.23q-24.75,0-42.37-17.62T420-249.23t17.62-42.37T480-309.23t42.37,17.62T540-249.23t-17.62,42.37T480-189.23ZM480-420q-24.75,0-42.37-17.62T420-480t17.62-42.37T480-540t42.37,17.62T540-480t-17.62,42.37T480-420Zm0-230.77q-24.75,0-42.37-17.62T420-710.77t17.62-42.37T480-770.77t42.37,17.62T540-710.77t-17.62,42.37T480-650.77Z" fill="#525660"/></g>
+      <g transform="translate(462 22) scale(0.01875)"><path d="M450-450H250q-12.75,0-21.37-8.63T220-480.01t8.62-21.37T250-510H450V-710q0-12.75 8.63-21.37T480.01-740t21.37,8.62T510-710v200H710q12.75,0 21.37,8.63T740-479.99t-8.62,21.37T710-450H510v200q0,12.75-8.63,21.37T479.99-220t-21.37-8.62T450-250V-450Z" fill="#525660"/></g>
+    </g>
+
+    <g transform="translate(18 106)">
+      <rect x="0" y="0" width="488" height="38" rx="8" fill="#1a1c23"/>
+      <text x="14" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" fill="#a1a1aa">Fixing the login token refresh issue...</text>
+      <circle cx="468" cy="19" r="4.5" fill="#3b82f6"/>
+    </g>
+    <g transform="translate(18 150)">
+      <rect x="0" y="0" width="488" height="38" rx="8" fill="#17181e"/>
+      <text x="14" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" fill="#a1a1aa">Help me optimize docker image build</text>
+    </g>
+    <g transform="translate(18 194)">
+      <rect x="0" y="0" width="488" height="38" rx="8" fill="#17181e"/>
+      <text x="14" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" fill="#a1a1aa">Check why sqlite query is slow</text>
+      <circle cx="468" cy="19" r="4.5" fill="#3b82f6"/>
+    </g>
+
+    <!-- Project B (Before: noisy cron blue dots) -->
+    <g transform="translate(18 248)">
+      <g transform="translate(8 24) scale(0.02083)"><path d="M172.31-180Q142-180 121-201t-21-51.31V-707.69Q100-738 121-759t51.31-21H391.92l80,80H787.69Q818-700 839-679t21,51.31v375.38Q860-222 839-201t-51.31,21H172.31Zm0-60H787.69q5.39,0 8.85-3.46t3.46-8.85V-627.69q0-5.39-3.46-8.85T787.69-640H447.38l-80-80H172.31q-5.39,0-8.85,3.46T160-707.69v455.38q0,5.39 3.46,8.85t8.85,3.46Z" fill="#71717a"/></g>
+      <text x="36" y="21" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="600" fill="#9ca3af">nightly-sync</text>
+      <text x="480" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" fill="#71717a" text-anchor="end">无法一键已读 / 无法静音</text>
+    </g>
+    <g transform="translate(18 286)">
+      <rect x="0" y="0" width="488" height="36" rx="8" fill="#17181e"/>
+      <text x="14" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" fill="#8b909a">Run hourly check and report status</text>
+      <circle cx="468" cy="18" r="4.5" fill="#3b82f6"/>
+    </g>
+
+    <!-- Footer Callout (Before) -->
+    <text x="262" y="362" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" font-weight="500" fill="#71717a" text-anchor="middle">只在首轮起名 · 无状态区分 · 定时项目持续冒蓝点</text>
+  </g>
+
+  <!-- Center Arrow -->
+  <g transform="translate(576 218)">
+    <circle cx="24" cy="24" r="22" fill="#172554" stroke="#3b82f6" stroke-width="1.5"/>
+    <path d="M16 24 H31 M25 18 L32 24 L25 30" stroke="#60a5fa" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Right Panel: After -->
+  <g transform="translate(640 28)">
+    <text x="4" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">装上 Fy1 AGY Retitle 后</text>
+    <rect x="364" y="6" width="160" height="28" rx="14" fill="#064e3b" stroke="#059669" stroke-width="1"/>
+    <text x="444" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#34d399" text-anchor="middle">1:1 原生视觉秩序</text>
+
+    <rect x="0" y="48" width="524" height="336" rx="16" fill="#15161b" stroke="#30364a" stroke-width="1.5"/>
+
+    <!-- Top Pinned 待处理 -->
+    <g transform="translate(18 62)">
+      <text x="4" y="20" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" font-weight="700" fill="#a1a1aa">待处理</text>
+      <rect x="64" y="3" width="26" height="21" rx="10.5" fill="#272a35"/>
+      <text x="77" y="19" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="14" font-weight="700" fill="#f4f4f6" text-anchor="middle">2</text>
+      <text x="484" y="19" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" fill="#60a5fa" text-anchor="end">跨项目汇总 · 全部已读</text>
+    </g>
+
+    <g transform="translate(18 94)">
+      <rect x="0" y="0" width="488" height="38" rx="8" fill="#1e2029"/>
+      <rect x="8" y="7" width="58" height="24" rx="6" fill="#422006" stroke="#b45309" stroke-width="1"/>
+      <text x="37" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="700" fill="#fbbf24" text-anchor="middle">待确认</text>
+      <g transform="translate(76 9) scale(0.8333)" fill="none" stroke="#EF4444" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" color="#EF4444"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></g>
+      <text x="104" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" font-weight="500" fill="#f4f4f6">登录鉴权｜刷新令牌偶发失效</text>
+      <circle cx="468" cy="19" r="4.5" fill="#3b82f6"/>
+    </g>
+
+    <g transform="translate(18 138)">
+      <rect x="0" y="0" width="488" height="38" rx="8" fill="#191b22"/>
+      <rect x="8" y="7" width="46" height="24" rx="6" fill="#450a0a" stroke="#b91c1c" stroke-width="1"/>
+      <text x="31" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="700" fill="#f87171" text-anchor="middle">未完</text>
+      <g transform="translate(64 9) scale(0.8333)" fill="none" stroke="#0284C7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" color="#0284C7"><path d="M4 13h16c0 4-3 7-8 7s-8-3-8-7Z"/><rect x="6" y="9" width="3" height="3"/><rect x="10" y="9" width="3" height="3"/><rect x="14" y="9" width="3" height="3"/><rect x="10" y="5" width="3" height="3"/></g>
+      <text x="92" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" font-weight="500" fill="#e4e4e7">部署脚本｜多阶段镜像瘦身</text>
+    </g>
+
+    <!-- Project A (After: 4 aligned buttons) -->
+    <g transform="translate(18 190)">
+      <rect x="0" y="0" width="488" height="36" rx="8" fill="#1f222c"/>
+      <g transform="translate(8 28) scale(0.02083)"><path d="M172.31-180Q142-180 121-201t-21-51.31V-707.69Q100-738 121-759t51.31-21H391.92l80,80H787.69Q818-700 839-679t21,51.31v375.38Q860-222 839-201t-51.31,21H172.31Zm0-60H787.69q5.39,0 8.85-3.46t3.46-8.85V-627.69q0-5.39-3.46-8.85T787.69-640H447.38l-80-80H172.31q-5.39,0-8.85,3.46T160-707.69v455.38q0,5.39 3.46,8.85t8.85,3.46Z" fill="#a1a1aa"/></g>
+      <text x="36" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="600" fill="#e4e4e7">web-shop</text>
+      <circle cx="368" cy="18" r="14" fill="#2d3242"/>
+      <g transform="translate(360 26) scale(0.01667)"><path d="M694-174.23L567.23-302L609-343.77l85,85l170-170L905.77-386L694-174.23ZM100-118.46V-787.69Q100-818 121-839t51.31-21H787.69Q818-860 839-839t21,51.31V-510H800V-787.69q0-4.62-3.85-8.46T787.69-800H172.31q-4.62,0-8.46,3.85T160-787.69v523.08L216-320H490v60H241.54L100-118.46Z" fill="#f4f4f6"/></g>
+      <g transform="translate(392 26) scale(0.01667)"><path d="M630.92-441.08L586-486q9-49.69-28.35-89.35T466-606l-44.92-44.92q13.54-6.08 27.77-9.12T480-663.08q68.08,0 115.58,47.5T643.08-500q0,16.92-3.04,31.54t-9.12,27.38ZM758.15-316.62L714-358q38-29 67.5-63.5T832-500Q782-601 688.5-660.5T480-720q-29,0-57,4t-55,12l-46.61-46.61q37.92-15.08 77.46-22.23T480-780q140.61,0 253.61,77.54T898.46-500q-22.23,53.61-57.42,100.08t-82.88,83.31ZM790.46-85.23L628.62-245.85q-30.77,11.38-68.19,18.62T480-220q-141,0-253.61-77.54T61.54-500q22.15-53 57.23-98.88T196-678.46l-110.77-112l42.15-42.15L832.61-127.39L790.46-85.23ZM238.16-636.31q-31.69,25.23-61.65,60.65T128-500q50,101 143.5,160.5T480-280q27.31,0 54.39-4.62t45.92-9.54L529.69-346q-10.23,4.15-23.69,6.62t-26,2.46q-68.08,0-115.58-47.5T316.92-500q0-12.15 2.46-25.42T326-549.69l-87.85-86.62Z" fill="#9ca3af"/></g>
+      <g transform="translate(424 26) scale(0.01667)"><path d="M480-189.23q-24.75,0-42.37-17.62T420-249.23t17.62-42.37T480-309.23t42.37,17.62T540-249.23t-17.62,42.37T480-189.23ZM480-420q-24.75,0-42.37-17.62T420-480t17.62-42.37T480-540t42.37,17.62T540-480t-17.62,42.37T480-420Zm0-230.77q-24.75,0-42.37-17.62T420-710.77t17.62-42.37T480-770.77t42.37,17.62T540-710.77t-17.62,42.37T480-650.77Z" fill="#9ca3af"/></g>
+      <g transform="translate(456 26) scale(0.01667)"><path d="M450-450H250q-12.75,0-21.37-8.63T220-480.01t8.62-21.37T250-510H450V-710q0-12.75 8.63-21.37T480.01-740t21.37,8.62T510-710v200H710q12.75,0 21.37,8.63T740-479.99t-8.62,21.37T710-450H510v200q0,12.75-8.63,21.37T479.99-220t-21.37-8.62T450-250V-450Z" fill="#9ca3af"/></g>
+    </g>
+
+    <g transform="translate(18 232)">
+      <rect x="8" y="6" width="22" height="22" rx="6" fill="#064e3b" stroke="#059669" stroke-width="1"/>
+      <text x="19" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="14" font-weight="800" fill="#34d399" text-anchor="middle">✓</text>
+      <g transform="translate(40 7) scale(0.8333)" fill="none" stroke="#0284C7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" color="#0284C7"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/><path d="m14 9-3 4h3l-2 4"/></g>
+      <text x="68" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" font-weight="500" fill="#d4d4d8">订单索引｜慢查询排查</text>
+    </g>
+
+    <!-- Project B (After: muted, zero blue dot clutter) -->
+    <g transform="translate(18 278)">
+      <rect x="0" y="0" width="488" height="36" rx="8" fill="#181a21"/>
+      <g transform="translate(8 28) scale(0.02083)"><path d="M172.31-180Q142-180 121-201t-21-51.31V-707.69Q100-738 121-759t51.31-21H391.92l80,80H787.69Q818-700 839-679t21,51.31v375.38Q860-222 839-201t-51.31,21H172.31Zm0-60H787.69q5.39,0 8.85-3.46t3.46-8.85V-627.69q0-5.39-3.46-8.85T787.69-640H447.38l-80-80H172.31q-5.39,0-8.85,3.46T160-707.69v455.38q0,5.39 3.46,8.85t8.85,3.46Z" fill="#71717a"/></g>
+      <text x="36" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="600" fill="#a1a1aa">nightly-sync</text>
+      <circle cx="168" cy="18" r="11" fill="#252834"/>
+      <g transform="translate(161 25) scale(0.01458)"><path d="M630.92-441.08L586-486q9-49.69-28.35-89.35T466-606l-44.92-44.92q13.54-6.08 27.77-9.12T480-663.08q68.08,0 115.58,47.5T643.08-500q0,16.92-3.04,31.54t-9.12,27.38ZM758.15-316.62L714-358q38-29 67.5-63.5T832-500Q782-601 688.5-660.5T480-720q-29,0-57,4t-55,12l-46.61-46.61q37.92-15.08 77.46-22.23T480-780q140.61,0 253.61,77.54T898.46-500q-22.23,53.61-57.42,100.08t-82.88,83.31ZM790.46-85.23L628.62-245.85q-30.77,11.38-68.19,18.62T480-220q-141,0-253.61-77.54T61.54-500q22.15-53 57.23-98.88T196-678.46l-110.77-112l42.15-42.15L832.61-127.39L790.46-85.23ZM238.16-636.31q-31.69,25.23-61.65,60.65T128-500q50,101 143.5,160.5T480-280q27.31,0 54.39-4.62t45.92-9.54L529.69-346q-10.23,4.15-23.69,6.62t-26,2.46q-68.08,0-115.58-47.5T316.92-500q0-12.15 2.46-25.42T326-549.69l-87.85-86.62Z" fill="#9ca3af"/></g>
+      <text x="476" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#34d399" text-anchor="end">免打扰已开启 · 自动静默已读</text>
+    </g>
+
+    <!-- Footer Callout (After) -->
+    <text x="262" y="362" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" font-weight="600" fill="#60a5fa" text-anchor="middle">自动「对象｜目标」 · 双层 SVG 图标 · 按项目一键已读与免打扰</text>
+  </g>
+</svg>

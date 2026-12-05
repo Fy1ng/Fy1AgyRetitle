@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="450" viewBox="0 0 1200 450" role="img" aria-labelledby="title desc">
+  <title id="title">Fy1 AGY Retitle 运行时架构</title>
+  <desc id="desc">左侧 Antigravity 2.0 桌面端通过 PreInvocation 和 Stop Hook 异步通知本地纯 Node Sidecar；中间 Sidecar 负责命名引擎、三级写回与 CDP 零冲突热刷新，并维护本地快照账本；右侧可在 OpenAI 兼容 API、agy CLI 和 codex CLI 三类模型后端间自由切换。</desc>
+
+  <rect width="1200" height="450" rx="24" fill="#0d0d0f"/>
+  <rect x="1" y="1" width="1198" height="448" rx="23" fill="none" stroke="#292b33" stroke-width="2"/>
+
+  <!-- Column 1: Antigravity Desktop -->
+  <text x="44" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">Antigravity 桌面端</text>
+  <text x="366" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#71717a" text-anchor="end">不改安装包</text>
+  <rect x="40" y="68" width="330" height="346" rx="16" fill="#15161b" stroke="#2a2d37" stroke-width="1.5"/>
+
+  <rect x="58" y="92" width="294" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="76" y="126" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700" fill="#f4f4f6">PreInvocation / Stop Hook</text>
+  <text x="76" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#9ca3af">首轮抢跑占位 · 60ms 异步返回</text>
+
+  <rect x="58" y="198" width="294" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="76" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700" fill="#f4f4f6">侧边栏 &amp; Ctrl+K 界面</text>
+  <text x="76" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#9ca3af">SVG 图标 · 待处理 · 项目未读按钮</text>
+
+  <rect x="58" y="304" width="294" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="76" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700" fill="#f4f4f6">原生 Store &amp; 本地存储</text>
+  <text x="76" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#9ca3af">annotations · .pbtxt · SQLite</text>
+
+  <!-- Column 2: Sidecar -->
+  <text x="488" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">Retitle Sidecar</text>
+  <text x="814" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#60a5fa" text-anchor="end">纯 Node · 零依赖</text>
+  <rect x="484" y="68" width="334" height="346" rx="16" fill="#15161b" stroke="#2c3550" stroke-width="1.5"/>
+
+  <rect x="502" y="92" width="298" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="520" y="126" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700" fill="#f4f4f6">命名与三态判定引擎</text>
+  <text x="520" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#9ca3af">手工标题锁定 · 跳过确认轮</text>
+
+  <rect x="502" y="198" width="298" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="520" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700" fill="#f4f4f6">三级写回与 CDP 桥接</text>
+  <text x="520" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#9ca3af">RPC → CDP 热刷 → 磁盘兜底</text>
+
+  <rect x="502" y="304" width="298" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="520" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" font-weight="700" fill="#f4f4f6">快照账本与回滚</text>
+  <text x="520" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#9ca3af">批次快照 · Token 用量统计</text>
+
+  <!-- Column 3: Model Backends -->
+  <text x="936" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="22" font-weight="700" fill="#f4f4f6">模型后端</text>
+  <text x="1156" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="17" fill="#71717a" text-anchor="end">三选一</text>
+  <rect x="932" y="68" width="228" height="346" rx="16" fill="#15161b" stroke="#2a2d37" stroke-width="1.5"/>
+
+  <rect x="950" y="92" width="192" height="84" rx="10" fill="#1e2028" stroke="#1e40af" stroke-width="1.3"/>
+  <text x="968" y="126" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="700" fill="#93c5fd">OpenAI 兼容</text>
+  <text x="968" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#9ca3af">DeepSeek / Ollama</text>
+
+  <rect x="950" y="198" width="192" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="968" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="700" fill="#f4f4f6">agy CLI (默认)</text>
+  <text x="968" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#9ca3af">常驻 ACP · 零配置</text>
+
+  <rect x="950" y="304" width="192" height="84" rx="10" fill="#1e2028" stroke="#323645" stroke-width="1.2"/>
+  <text x="968" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="19" font-weight="700" fill="#f4f4f6">codex CLI</text>
+  <text x="968" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#9ca3af">复用本机登录</text>
+
+  <!-- Connectors Col 1 <-> Col 2 -->
+  <!-- Hook -> Engine -->
+  <path d="M352 134 L492 134" stroke="#60a5fa" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <path d="M490 128 L502 134 L490 140 Z" fill="#60a5fa"/>
+  <text x="427" y="122" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#93c5fd" text-anchor="middle">异步入队</text>
+
+  <!-- Bridge -> Sidebar UI -->
+  <path d="M502 240 L362 240" stroke="#34d399" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <path d="M364 234 L352 240 L364 246 Z" fill="#34d399"/>
+  <text x="427" y="228" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace" font-size="16" font-weight="600" fill="#6ee7b7" text-anchor="middle">CDP 热刷</text>
+
+  <!-- Bridge -> Native Store -->
+  <path d="M502 346 L362 346" stroke="#9ca3af" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <path d="M364 340 L352 346 L364 352 Z" fill="#9ca3af"/>
+  <text x="427" y="334" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#9ca3af" text-anchor="middle">写回 / 兜底</text>
+
+  <!-- Connectors Col 2 <-> Col 3 -->
+  <path d="M800 134 L940 134" stroke="#9ca3af" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <path d="M938 128 L950 134 L938 140 Z" fill="#9ca3af"/>
+  <path d="M875 134 V346 H940" stroke="#525660" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <path d="M875 240 H940" stroke="#525660" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <path d="M938 234 L950 240 L938 246 Z" fill="#525660"/>
+  <path d="M938 340 L950 346 L938 352 Z" fill="#525660"/>
+  <text x="875" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" fill="#9ca3af" text-anchor="middle">摘要请求</text>
+</svg>
