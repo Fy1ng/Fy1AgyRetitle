@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.7.0';
+  const VERSION = '0.7.1';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -32,6 +32,7 @@
   const INBOX_PREVIEW_LIMIT = 6;
   const TOOLTIP_DELAY_MS = 300;
   const TOOLTIP_WARM_WINDOW_MS = 200;
+  const BTN_TIP_WARM_WINDOW_MS = 400;
   const SB_HIDE_DELAY_MS = 700;
   const AUTO_MUTE_DEBOUNCE_MS = 400;
   const AUTO_MUTE_COOLDOWN_MS = 15000;
@@ -163,8 +164,10 @@
   let activeTooltipEl = null;
   let tooltipTargetEl = null;
   let tooltipCid = '';
+  let tooltipKind = '';
   let tooltipTimer = null;
   let tooltipLastClosedAt = 0;
+  let tooltipLastClosedKind = '';
   let lastInboxSig = '';
   let lastStyleKey = '';
   let markAllArmedUntil = 0;
@@ -770,7 +773,7 @@
         width: 18px;
         height: 18px;
         margin-left: 4px;
-        border-radius: 5px;
+        border-radius: var(--nux-radius-pill, 9999px);
         flex: 0 0 auto;
         color: var(--muted-foreground, ${typo.mutedColor});
         opacity: 0.65;
@@ -792,19 +795,23 @@
         right: var(--fy1-proj-hover-right, 60px);
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--fy1-proj-gap, 4px);
         opacity: 0;
         pointer-events: none;
         z-index: 2;
-        transition: opacity 120ms ease;
+      }
+      .${PROJ_ACTIONS_CLASS}[data-fy1-pill-rail="1"] {
+        transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
       }
       [data-testid="project-header-container"]:hover > .${PROJ_ACTIONS_CLASS},
-      [data-testid="project-header-container"]:focus-within > .${PROJ_ACTIONS_CLASS} {
+      [data-testid="project-header-container"]:focus-within > .${PROJ_ACTIONS_CLASS},
+      [data-testid="project-header-container"]:has(> [data-testid="project-header-actions"].opacity-100) > .${PROJ_ACTIONS_CLASS} {
         opacity: 1;
         pointer-events: auto;
       }
       [data-testid="project-header-container"][data-fy1-proj-slots]:hover [data-testid="project-header"],
-      [data-testid="project-header-container"][data-fy1-proj-slots]:focus-within [data-testid="project-header"] {
+      [data-testid="project-header-container"][data-fy1-proj-slots]:focus-within [data-testid="project-header"],
+      [data-testid="project-header-container"][data-fy1-proj-slots]:has(> [data-testid="project-header-actions"].opacity-100) [data-testid="project-header"] {
         padding-right: var(--fy1-proj-pr, 88px) !important;
       }
       .${PROJ_ACTIONS_CLASS}[data-fy1-standalone="1"] {
@@ -814,7 +821,7 @@
         bottom: auto;
         display: inline-flex;
         align-items: center;
-        gap: 2px;
+        gap: 4px;
         opacity: 0;
         pointer-events: none;
       }
@@ -822,9 +829,6 @@
       [data-testid="section-header"]:focus-within .${PROJ_ACTIONS_CLASS}[data-fy1-standalone="1"] {
         opacity: 1;
         pointer-events: auto;
-      }
-      .${PROJ_BTN_CLASS}[data-muted="1"] {
-        color: var(--foreground, ${typo.color});
       }
     `;
   }
@@ -1085,10 +1089,15 @@
     tooltipTimer = null;
     tooltipTargetEl = null;
     tooltipCid = '';
+    const prevKind = tooltipKind;
+    tooltipKind = '';
     if (activeTooltipEl) {
       try { activeTooltipEl.remove(); } catch {}
       activeTooltipEl = null;
-      if (recordClose) tooltipLastClosedAt = Date.now();
+      if (recordClose) {
+        tooltipLastClosedAt = Date.now();
+        tooltipLastClosedKind = prevKind;
+      }
     }
   }
 
@@ -1122,6 +1131,7 @@
     hideTooltip(false);
     tooltipTargetEl = rowEl;
     tooltipCid = cid;
+    tooltipKind = 'row';
     ensureStyle();
 
     // 1:1 native Antigravity oK + wed + ved hover card
@@ -1213,26 +1223,93 @@
   function scheduleTooltip(rowEl) {
     if (!rowEl) return;
     const cid = rowEl.getAttribute('data-conversation-id') || '';
-    if (tooltipTargetEl === rowEl) return;
-    if (cid && tooltipCid === cid && (activeTooltipEl || tooltipTimer)) {
+    if (tooltipTargetEl === rowEl && tooltipKind === 'row') return;
+    if (cid && tooltipCid === cid && tooltipKind === 'row' && (activeTooltipEl || tooltipTimer)) {
       tooltipTargetEl = rowEl;
       return;
     }
     clearTimeout(tooltipTimer);
     tooltipTimer = null;
+    if (activeTooltipEl && tooltipKind !== 'row') {
+      try { activeTooltipEl.remove(); } catch {}
+      activeTooltipEl = null;
+    }
+    const isWarm = (Boolean(activeTooltipEl) && tooltipKind === 'row') ||
+      (tooltipLastClosedKind === 'row' && Date.now() - tooltipLastClosedAt <= TOOLTIP_WARM_WINDOW_MS);
     tooltipTargetEl = rowEl;
     tooltipCid = cid;
-    const isWarm = Boolean(activeTooltipEl) || (Date.now() - tooltipLastClosedAt <= TOOLTIP_WARM_WINDOW_MS);
+    tooltipKind = 'row';
     if (isWarm) {
       showTooltipForRow(rowEl);
       return;
     }
     tooltipTimer = setTimeout(() => {
       tooltipTimer = null;
-      const target = (cid && tooltipCid === cid && tooltipTargetEl?.isConnected)
+      const target = (cid && tooltipCid === cid && tooltipKind === 'row' && tooltipTargetEl?.isConnected)
         ? tooltipTargetEl
-        : (tooltipTargetEl === rowEl ? rowEl : null);
+        : (tooltipTargetEl === rowEl && tooltipKind === 'row' ? rowEl : null);
       if (target) showTooltipForRow(target);
+    }, TOOLTIP_DELAY_MS);
+  }
+
+  function showBtnTooltip(targetEl) {
+    if (disposed || !hasDom() || !targetEl || !targetEl.isConnected || hasAnyOpenMenu() || activeRenamePop) return;
+    const text = String(targetEl.getAttribute('data-fy1-tip') || '').trim();
+    if (!text) {
+      hideTooltip(false);
+      return;
+    }
+    hideTooltip(false);
+    tooltipTargetEl = targetEl;
+    tooltipKind = 'btn';
+    ensureStyle();
+
+    // 1:1 native Antigravity TI / CompactTooltipBaseUi styling (place="top", sideOffset=6)
+    const tip = document.createElement('div');
+    tip.className = `${TIP_CLASS} fy1-rt-btn-tip compact-tooltip surface-glass bg-card text-secondary-foreground border border-border rounded-md px-2 py-1 text-sm leading-[1.4] select-none max-w-[320px] break-words [overflow-wrap:anywhere] pointer-events-none`;
+    tip.setAttribute('role', 'tooltip');
+    tip.textContent = text;
+    document.body.appendChild(tip);
+
+    const rect = targetEl.getBoundingClientRect();
+    const tw = tip.offsetWidth || 120;
+    const th = tip.offsetHeight || 28;
+    const left = Math.min(
+      Math.max(8, Math.round(rect.left + rect.width / 2 - tw / 2)),
+      Math.max(8, window.innerWidth - tw - 8),
+    );
+    let top = Math.round(rect.top - th - 6);
+    if (top < 8) {
+      top = Math.min(Math.round(rect.bottom + 6), Math.max(8, window.innerHeight - th - 8));
+    }
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+    activeTooltipEl = tip;
+  }
+
+  function scheduleBtnTooltip(targetEl) {
+    if (!targetEl) return;
+    if (tooltipTargetEl === targetEl && tooltipKind === 'btn') return;
+    clearTimeout(tooltipTimer);
+    tooltipTimer = null;
+    if (activeTooltipEl && tooltipKind !== 'btn') {
+      try { activeTooltipEl.remove(); } catch {}
+      activeTooltipEl = null;
+    }
+    const isWarm = (Boolean(activeTooltipEl) && tooltipKind === 'btn') ||
+      (tooltipLastClosedKind === 'btn' && Date.now() - tooltipLastClosedAt <= BTN_TIP_WARM_WINDOW_MS);
+    tooltipTargetEl = targetEl;
+    tooltipCid = '';
+    tooltipKind = 'btn';
+    if (isWarm) {
+      showBtnTooltip(targetEl);
+      return;
+    }
+    tooltipTimer = setTimeout(() => {
+      tooltipTimer = null;
+      if (tooltipTargetEl === targetEl && tooltipKind === 'btn' && targetEl.isConnected) {
+        showBtnTooltip(targetEl);
+      }
     }, TOOLTIP_DELAY_MS);
   }
 
@@ -1250,6 +1327,9 @@
 
   function removeOwnEl(el) {
     if (!el) return;
+    if (tooltipTargetEl && (tooltipTargetEl === el || el.contains?.(tooltipTargetEl))) {
+      hideTooltip(false);
+    }
     try { el.setAttribute('data-fy1-removing', '1'); } catch {}
     try { el.remove(); } catch {}
   }
@@ -2668,6 +2748,11 @@
       return;
     }
     const tgt = e.target;
+    const tipCtrl = tgt?.closest?.('[data-fy1-tip]');
+    if (tipCtrl) {
+      scheduleBtnTooltip(tipCtrl);
+      return;
+    }
     if (tgt?.closest?.(`.${ATT_CLASS}`) || tgt?.closest?.('.fy1-rt-inbox-hover-actions')) {
       hideTooltip(false);
       return;
@@ -2676,6 +2761,20 @@
     if (row) {
       scheduleTooltip(row);
     } else if (tooltipTargetEl || activeTooltipEl || tooltipTimer) {
+      hideTooltip(true);
+    }
+  }
+
+  function onGlobalFocusIn(e) {
+    if (hasAnyOpenMenu() || activeRenamePop) return;
+    const tipCtrl = e.target?.closest?.('[data-fy1-tip]');
+    if (tipCtrl && tipCtrl.matches?.(':focus-visible')) {
+      scheduleBtnTooltip(tipCtrl);
+    }
+  }
+
+  function onGlobalFocusOut(e) {
+    if (tooltipKind === 'btn' && tooltipTargetEl && (e.target === tooltipTargetEl || tooltipTargetEl.contains?.(e.target))) {
       hideTooltip(true);
     }
   }
@@ -4110,19 +4209,37 @@
     container.removeAttribute('data-fy1-proj-slots');
     container.style.removeProperty('--fy1-proj-hover-right');
     container.style.removeProperty('--fy1-proj-pr');
+    container.style.removeProperty('--fy1-proj-gap');
   }
 
-  function buildProjBtn({ act, projectId, projectName, iconName, label, muted = false, compact = false }) {
+  function projBtnClassName({ compact = false, pillRail = false } = {}) {
+    const sizeCls = compact ? 'agy-button-icon-sm h-5 w-5' : 'agy-button-icon h-6 w-6';
+    const hoverCls = pillRail && !compact
+      ? 'rounded-full hover:bg-foreground/10'
+      : 'rounded-md hover:bg-sidebar-secondary';
+    return `${PROJ_BTN_CLASS} agy-button ${sizeCls} inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 bg-transparent text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:text-foreground focus-visible:bg-secondary shrink-0 flex items-center justify-center ${hoverCls}`;
+  }
+
+  function syncBtnTooltipText(el, label) {
+    if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
+    if (el.getAttribute('data-fy1-tip') !== label) el.setAttribute('data-fy1-tip', label);
+    if (el.hasAttribute?.('title')) el.removeAttribute('title');
+    if (tooltipTargetEl === el && activeTooltipEl && tooltipKind === 'btn') {
+      activeTooltipEl.textContent = label;
+    }
+  }
+
+  function buildProjBtn({ act, projectId, projectName, iconName, label, muted = false, compact = false, pillRail = false }) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `${PROJ_BTN_CLASS} agy-button ${compact ? 'agy-button-icon-sm h-5 w-5' : 'agy-button-icon h-6 w-6'} inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 bg-transparent text-muted-foreground hover:text-foreground hover:bg-sidebar-secondary focus-visible:text-foreground focus-visible:bg-sidebar-secondary shrink-0 rounded-md`;
+    btn.className = projBtnClassName({ compact, pillRail });
+    btn.setAttribute('data-no-drag', '');
     btn.setAttribute('data-fy1-proj-act', act);
     btn.setAttribute('data-fy1-proj-id', projectId);
     btn.setAttribute('data-fy1-proj-name', projectName);
     if (muted) btn.setAttribute('data-muted', '1');
-    btn.setAttribute('aria-label', label);
-    btn.title = label;
-    btn.innerHTML = nativeIconSvg(iconName, compact ? 15 : 16);
+    syncBtnTooltipText(btn, label);
+    btn.innerHTML = nativeIconSvg(iconName, compact ? 13 : 14);
     return btn;
   }
 
@@ -4139,35 +4256,36 @@
       badge.className = PROJ_MUTED_BADGE_CLASS;
       badge.setAttribute('role', 'button');
       badge.setAttribute('tabindex', '0');
+      badge.setAttribute('data-no-drag', '');
       badge.setAttribute('data-fy1-proj-act', 'unmute');
-      badge.innerHTML = nativeIconSvg('visibility_off', 14);
+      badge.innerHTML = nativeIconSvg('visibility_off', 13);
       parent.appendChild(badge);
     }
     if (badge.getAttribute('data-fy1-proj-id') !== projectId) badge.setAttribute('data-fy1-proj-id', projectId);
     if (badge.getAttribute('data-fy1-proj-name') !== projectName) badge.setAttribute('data-fy1-proj-name', projectName);
-    if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
-    if (badge.title !== label) badge.title = label;
+    syncBtnTooltipText(badge, label);
   }
 
-  function syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact = false }) {
+  function syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact = false, pillRail = false }) {
     const wantRead = unreadCount > 0;
     const readLabel = `标为已读 (${unreadCount} 条未读)`;
     const muteLabel = muted
       ? `恢复「${projectName || '未分组会话'}」未读提醒`
       : `关闭「${projectName || '未分组会话'}」未读提醒（免打扰）`;
+    const btnCls = projBtnClassName({ compact, pillRail });
 
     let readBtn = strip.querySelector(`:scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="read"]`);
     let muteBtn = strip.querySelector(`:scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="mute"], :scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="unmute"]`);
 
     if (wantRead) {
       if (!readBtn) {
-        readBtn = buildProjBtn({ act: 'read', projectId, projectName, iconName: 'mark_chat_read', label: readLabel, compact });
+        readBtn = buildProjBtn({ act: 'read', projectId, projectName, iconName: 'mark_chat_read', label: readLabel, compact, pillRail });
         strip.insertBefore(readBtn, muteBtn || null);
       } else {
+        if (readBtn.className !== btnCls) readBtn.className = btnCls;
         if (readBtn.getAttribute('data-fy1-proj-id') !== projectId) readBtn.setAttribute('data-fy1-proj-id', projectId);
         if (readBtn.getAttribute('data-fy1-proj-name') !== projectName) readBtn.setAttribute('data-fy1-proj-name', projectName);
-        if (readBtn.getAttribute('aria-label') !== readLabel) readBtn.setAttribute('aria-label', readLabel);
-        if (readBtn.title !== readLabel) readBtn.title = readLabel;
+        syncBtnTooltipText(readBtn, readLabel);
       }
     } else if (readBtn) {
       removeOwnEl(readBtn);
@@ -4176,19 +4294,19 @@
     const nextAct = muted ? 'unmute' : 'mute';
     const nextIcon = muted ? 'visibility' : 'visibility_off';
     if (!muteBtn) {
-      muteBtn = buildProjBtn({ act: nextAct, projectId, projectName, iconName: nextIcon, label: muteLabel, muted, compact });
+      muteBtn = buildProjBtn({ act: nextAct, projectId, projectName, iconName: nextIcon, label: muteLabel, muted, compact, pillRail });
       strip.appendChild(muteBtn);
     } else {
+      if (muteBtn.className !== btnCls) muteBtn.className = btnCls;
       if (muteBtn.getAttribute('data-fy1-proj-act') !== nextAct) {
         muteBtn.setAttribute('data-fy1-proj-act', nextAct);
-        muteBtn.innerHTML = nativeIconSvg(nextIcon, compact ? 15 : 16);
+        muteBtn.innerHTML = nativeIconSvg(nextIcon, compact ? 13 : 14);
       }
       if (muteBtn.getAttribute('data-fy1-proj-id') !== projectId) muteBtn.setAttribute('data-fy1-proj-id', projectId);
       if (muteBtn.getAttribute('data-fy1-proj-name') !== projectName) muteBtn.setAttribute('data-fy1-proj-name', projectName);
       if (muted) muteBtn.setAttribute('data-muted', '1');
       else muteBtn.removeAttribute('data-muted');
-      if (muteBtn.getAttribute('aria-label') !== muteLabel) muteBtn.setAttribute('aria-label', muteLabel);
-      if (muteBtn.title !== muteLabel) muteBtn.title = muteLabel;
+      syncBtnTooltipText(muteBtn, muteLabel);
     }
   }
 
@@ -4255,14 +4373,16 @@
       const titleRow = headerBtn?.querySelector('span.truncate')?.parentElement || null;
       const nativeActions = container.querySelector('[data-testid="project-header-actions"]');
       const nativeBtnCount = nativeActions ? nativeActions.querySelectorAll('button, a').length : 0;
+      const isPillRail = Boolean(nativeActions?.classList?.contains?.('gap-0.5'));
+      const gapPx = isPillRail ? 2 : 4;
       const projectName = projectNameById[projectId] || headerBtn?.getAttribute('data-project-label') || '';
       const unreadCount = unreadByProject.get(projectId.toLowerCase()) || 0;
       const muted = isProjectMuted(projectId, projectName, state.projectUnread);
       const slots = unreadCount > 0 ? 2 : 1;
-      const hoverRightPx = nativeBtnCount > 0 ? (4 + nativeBtnCount * 24 + nativeBtnCount * 4) : 4;
-      const hoverPrPx = hoverRightPx + slots * 24 + (slots - 1) * 4 + 8;
+      const hoverRightPx = nativeBtnCount > 0 ? (4 + nativeBtnCount * 24 + nativeBtnCount * gapPx) : 4;
+      const hoverPrPx = hoverRightPx + slots * 24 + (slots - 1) * gapPx + 8;
 
-      const sig = `${projectId}|${projectName}|${muted ? 1 : 0}|${unreadCount}|${nativeBtnCount}`;
+      const sig = `${projectId}|${projectName}|${muted ? 1 : 0}|${unreadCount}|${nativeBtnCount}|${isPillRail ? 1 : 0}`;
       const existingStrip = container.querySelector(`:scope > .${PROJ_ACTIONS_CLASS}`);
       const existingBadge = titleRow?.querySelector(`:scope > .${PROJ_MUTED_BADGE_CLASS}`) || null;
       const domIntact = Boolean(
@@ -4275,6 +4395,7 @@
       container.setAttribute('data-fy1-proj-slots', String(slots));
       container.style.setProperty('--fy1-proj-hover-right', `${hoverRightPx}px`);
       container.style.setProperty('--fy1-proj-pr', `${hoverPrPx}px`);
+      container.style.setProperty('--fy1-proj-gap', `${gapPx}px`);
 
       if (titleRow) {
         syncProjectMutedBadge(titleRow, { muted, projectId, projectName });
@@ -4285,7 +4406,9 @@
         strip.className = PROJ_ACTIONS_CLASS;
         container.appendChild(strip);
       }
-      syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact: false });
+      if (isPillRail) strip.setAttribute('data-fy1-pill-rail', '1');
+      else strip.removeAttribute('data-fy1-pill-rail');
+      syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact: false, pillRail: isPillRail });
     }
 
     // 2. Standalone (outside-of-project) section header
@@ -4958,6 +5081,8 @@
     window.addEventListener('click', onWindowClickCapture, true);
     window.addEventListener('contextmenu', onWindowContextMenuCapture, true);
     document.addEventListener('pointerover', onGlobalPointerOver, true);
+    document.addEventListener('focusin', onGlobalFocusIn, true);
+    document.addEventListener('focusout', onGlobalFocusOut, true);
     document.documentElement?.addEventListener?.('pointerleave', onDocumentPointerLeave);
     window.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('scroll', onGlobalScroll, true);
@@ -4983,6 +5108,8 @@
       window.removeEventListener('click', onWindowClickCapture, true);
       window.removeEventListener('contextmenu', onWindowContextMenuCapture, true);
       document.removeEventListener('pointerover', onGlobalPointerOver, true);
+      document.removeEventListener('focusin', onGlobalFocusIn, true);
+      document.removeEventListener('focusout', onGlobalFocusOut, true);
       document.documentElement?.removeEventListener?.('pointerleave', onDocumentPointerLeave);
       window.removeEventListener('keydown', onGlobalKeyDown, true);
       window.removeEventListener('scroll', onGlobalScroll, true);

@@ -1411,5 +1411,21 @@ test('page-bridge standalone header without native rightHost never nests strips 
   sidebarObs.cb([{ type: 'childList', target: strips[0], addedNodes: [], removedNodes: [intentional] }]);
   assert.equal(scheduledRenders, beforeIntentional, 'intentional removal must not self-trigger observer loop');
 
+  // Native project-header button parity guards:
+  // 1. Buttons use data-fy1-tip + aria-label + data-no-drag, NEVER browser raw title tooltips
+  for (const btn of strips[0].querySelectorAll('.fy1-rt-proj-btn')) {
+    assert.equal(btn.getAttribute('title'), null, 'project action buttons must not set raw browser title');
+    assert.ok(btn.getAttribute('data-fy1-tip'), 'project action buttons must provide data-fy1-tip');
+    assert.equal(btn.getAttribute('data-no-drag'), '');
+    assert.match(btn.className, /hover:bg-secondary/);
+    assert.match(btn.className, /hover:bg-sidebar-secondary/);
+    assert.match(btn.innerHTML, /width="13"/);
+  }
+  // 2. Sync visibility + padding-right with native opacity-100 (child-row hover & open menu) with 0ms default transition
+  assert.match(bridgeSrc, /:has\(> \[data-testid="project-header-actions"\]\.opacity-100\) > \.\$\{PROJ_ACTIONS_CLASS\}/);
+  assert.match(bridgeSrc, /:has\(> \[data-testid="project-header-actions"\]\.opacity-100\) \[data-testid="project-header"\]/);
+  assert.match(bridgeSrc, /compact-tooltip surface-glass bg-card text-secondary-foreground/);
+  assert.doesNotMatch(bridgeSrc, /\.\$\{PROJ_BTN_CLASS\}\[data-muted="1"\]/);
+
   DB.dispose();
 });
