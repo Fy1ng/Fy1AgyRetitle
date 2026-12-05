@@ -8,7 +8,19 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-import { isIgnoredWorkspace, loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../plugin/lib/config.mjs';
+import {
+  isIgnoredWorkspace,
+  loadConfig,
+  normalizeProjectIdentifier,
+  redactConfig,
+  resolveOpenAiApiKey,
+  resolveProjectRefFromDirectory,
+  saveConfigPatch,
+  STANDALONE_PROJECT_ID,
+  updateProjectMuteList,
+} from '../plugin/lib/config.mjs';
+import { applyProjectMuteAction, buildOverlayPayload } from '../plugin/sidecars/retitle/main.mjs';
+import { spawnSync } from 'node:child_process';
 import {
   applyAttentionToTitle,
   buildSvgMarkup,
@@ -665,7 +677,739 @@ test('sidebar inbox config validation and page-bridge computeInboxData sort, ded
     assert.match(bridgeSrc, /fy1-rt-palette-more/);
     assert.match(bridgeSrc, /function getPopupMountHost\(/);
     assert.match(bridgeSrc, /dlg\.closest\('\[data-base-ui-portal\]'\)/);
+
+    // Regression guard: pending inbox hover row must NOT render the "停止会话" button
+    assert.doesNotMatch(bridgeSrc, /aria-label',\s*'停止会话'/);
+    assert.doesNotMatch(bridgeSrc, /data-fy1-act',\s*'stop'/);
+    assert.match(bridgeSrc, /label:\s*'停止'/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('projectUnread config validation, alias canonicalization, sidecar persistence, and CLI strict flags', () => {
+  const tmp = makeTempDir('fy1-retitle-proj-unread-cfg-');
+  try {
+    const def = loadConfig(tmp);
+    assert.deepEqual(def.projectUnread, {
+      mutedProjects: [],
+      muteMode: 'auto_read',
+      respectManualUnread: true,
+    });
+
+    assert.equal(normalizeProjectIdentifier('standalone'), STANDALONE_PROJECT_ID);
+    assert.equal(normalizeProjectIdentifier('Outside of Project'), STANDALONE_PROJECT_ID);
+    assert.equal(normalizeProjectIdentifier('未分组会话'), STANDALONE_PROJECT_ID);
+    assert.equal(normalizeProjectIdentifier('  proj-123  '), 'proj-123');
+
+    // Muting upgrades legacy name to stable projectId and deduplicates aliases; unmuting strips all matching forms
+    let list = ['Fy1Sync', 'standalone'];
+    list = updateProjectMuteList(list, { projectId: 'uuid-fy1sync', projectName: 'Fy1Sync', muted: true });
+    assert.deepEqual(list, ['standalone', 'uuid-fy1sync']);
+    list = updateProjectMuteList(list, { projectId: 'outside-of-project', projectName: 'Outside of Project', muted: false });
+    assert.deepEqual(list, ['uuid-fy1sync']);
+    list = updateProjectMuteList(list, { projectId: 'uuid-fy1sync', projectName: 'Fy1Sync Renamed', muted: false });
+    assert.deepEqual(list, []);
+
+    // Directory-backed resolution lets CLI mute/unmute by display name match stored stable projectId
+    const dir = [
+      { projectId: 'proj-app', name: 'Fy1Sync' },
+      { projectId: 'proj-dup-1', name: 'Dup' },
+      { projectId: 'proj-dup-2', name: 'Dup' },
+    ];
+    const resolvedByName = resolveProjectRefFromDirectory('Fy1Sync', dir);
+    assert.deepEqual(resolvedByName, { projectId: 'proj-app', projectName: 'Fy1Sync' });
+    assert.deepEqual(updateProjectMuteList(['proj-app'], { ...resolvedByName, muted: false }), []);
+    assert.deepEqual(updateProjectMuteList(['Fy1Sync'], { ...resolvedByName, muted: true }), ['proj-app']);
+    assert.throws(() => resolveProjectRefFromDirectory('Dup', dir), /Ambiguous project name/);
+
+    // Validation guards
+    assert.throws(() => saveConfigPatch(tmp, { projectUnread: { muteMode: 'invalid' } }));
+    assert.throws(() => saveConfigPatch(tmp, { projectUnread: { respectManualUnread: 'yes' } }));
+    assert.throws(() => saveConfigPatch(tmp, { projectUnread: { mutedProjects: 'not-array' } }));
+    assert.throws(() => saveConfigPatch(tmp, { projectUnread: { mutedProjects: ['   '] } }));
+
+    // Sidecar action handler persists muted projects & buildOverlayPayload exposes projectUnread
+    const reg = loadIconRegistry(PLUGIN_ROOT);
+    applyProjectMuteAction(tmp, { type: 'mute_project_unread', projectId: 'proj-cron', projectName: 'fy1sync-hourly-triage' });
+    applyProjectMuteAction(tmp, { type: 'mute_project_unread', projectId: 'standalone', projectName: 'Standalone' });
+    const payload = buildOverlayPayload(tmp, reg);
+    assert.deepEqual(payload.projectUnread, {
+      mutedProjects: ['proj-cron', 'outside-of-project'],
+      muteMode: 'auto_read',
+      respectManualUnread: true,
+    });
+    applyProjectMuteAction(tmp, { type: 'unmute_project_unread', projectId: 'outside-of-project', projectName: 'Outside of Project' });
+    assert.deepEqual(loadConfig(tmp).projectUnread.mutedProjects, ['proj-cron']);
+
+    // CLI configure & strict flag parsing + disconnected unread handling
+    const cliPath = path.join(PLUGIN_ROOT, 'scripts', 'cli.mjs');
+    const env = {
+      ...process.env,
+      FY1_AGY_RETITLE_DATA: tmp,
+      FY1_AGY_CDP_PORT_FILE: path.join(tmp, 'nonexistent-port-file'),
+    };
+    const rOk = spawnSync(process.execPath, [
+      cliPath,
+      'configure',
+      '--mute-project-unread', 'standalone',
+      '--project-unread-mode', 'hide_dot',
+      '--respect-manual-unread', 'off',
+    ], { encoding: 'utf8', env });
+    assert.equal(rOk.status, 0, rOk.stderr);
+    const cfgAfterCli = JSON.parse(rOk.stdout);
+    assert.deepEqual(cfgAfterCli.projectUnread, {
+      mutedProjects: ['proj-cron', 'outside-of-project'],
+      muteMode: 'hide_dot',
+      respectManualUnread: false,
+    });
+
+    const rUnmute = spawnSync(process.execPath, [
+      cliPath,
+      'configure',
+      '--unmute-project-unread', '未分组会话',
+    ], { encoding: 'utf8', env });
+    assert.equal(rUnmute.status, 0, rUnmute.stderr);
+    assert.deepEqual(JSON.parse(rUnmute.stdout).projectUnread.mutedProjects, ['proj-cron']);
+
+    // Bare flag without value must fail cleanly instead of muting "true"
+    const rBadFlag = spawnSync(process.execPath, [cliPath, 'configure', '--mute-project-unread'], { encoding: 'utf8', env });
+    assert.notEqual(rBadFlag.status, 0);
+
+    // Invalid boolean value for --respect-manual-unread must fail instead of silently turning false
+    const rBadBool = spawnSync(process.execPath, [cliPath, 'configure', '--respect-manual-unread', 'maybe'], { encoding: 'utf8', env });
+    assert.notEqual(rBadBool.status, 0);
+
+    // Disconnected unread command returns structured cdp_disconnected error with non-zero exit code
+    const rUnread = spawnSync(process.execPath, [cliPath, 'unread'], { encoding: 'utf8', env });
+    assert.notEqual(rUnread.status, 0);
+    const unreadJson = JSON.parse(rUnread.stdout);
+    assert.equal(unreadJson.ok, false);
+    assert.equal(unreadJson.reason, 'cdp_disconnected');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('page-bridge per-project unread collection, auto-mute protection boundaries, runtime RPC contract, and pause/race guards', async () => {
+  const bridgeSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'page-bridge.js'), 'utf8');
+  const ts = sec => ({ seconds: BigInt(sec), nanos: 0 });
+
+  const projects = [
+    { id: 'proj-cron', name: 'Renamed Triage' },
+    { id: 'proj-app', name: 'Fy1Sync' },
+    { id: 'proj-dup-1', name: 'DuplicateName' },
+    { id: 'proj-dup-2', name: 'DuplicateName' },
+    { id: 'outside-of-project', name: 'Outside of Project' },
+  ];
+
+  const summaries = {
+    // 1. Normal unread in muted project (by stable projectId even after rename)
+    'c-cron-1': {
+      annotations: { title: '✅ 巡检｜批次 1', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(300),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    // 2. Manual Mark Unread in muted project (with modMs > viewMs too -> must NOT fall through when respectManualUnread=true!)
+    'c-cron-manual': {
+      annotations: { title: '✅ 巡检｜手动未读', lastUserViewTime: ts(100), markedAsUnread: true },
+      lastModifiedTime: ts(320),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    // 3. Waiting for confirmation in muted project -> must NOT be touched
+    'c-cron-waiting': {
+      annotations: { title: '✅ 巡检｜待审批', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(350),
+      status: 1,
+      waitingSteps: [{ stepIndex: 3 }],
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    // 4. Idle root with an active child subagent (hasActivity: true) -> must NOT be touched!
+    'c-cron-parent': {
+      annotations: { title: '✅ 巡检｜子任务运行中', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(360),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    'c-cron-child': {
+      annotations: { title: '子代理' },
+      parentConversationId: 'c-cron-parent',
+      lastModifiedTime: ts(370),
+      status: 1,
+      hasActivity: true,
+      trajectoryMetadata: { projectId: 'proj-cron', nestingDepth: 1 },
+    },
+    // 5. Killed & archived in muted project -> excluded everywhere
+    'c-cron-killed': {
+      annotations: { title: '✅ 已中止', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(400),
+      status: 1,
+      killed: true,
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    'c-cron-archived': {
+      annotations: { title: '✅ 已归档', lastUserViewTime: ts(100), archived: true },
+      lastModifiedTime: ts(400),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    // 6. Pending attention + unread in muted project -> still visible in inbox as pending attention
+    'c-cron-attn': {
+      annotations: { title: '⏳ 巡检｜待收尾', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(310),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-cron' },
+    },
+    // 7. Unread in unmuted project + currently open chat
+    'c-app-unread': {
+      annotations: { title: '✅ 功能｜新消息', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(500),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-app' },
+    },
+    'c-app-current': {
+      annotations: { title: '✅ 当前打开', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(600),
+      status: 1,
+      trajectoryMetadata: { projectId: 'proj-app' },
+    },
+    // 8. Standalone conversation with empty projectId -> normalized to outside-of-project
+    'c-standalone-empty': {
+      annotations: { title: '✅ 独立会话｜无项目', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(450),
+      status: 1,
+      trajectoryMetadata: {},
+    },
+  };
+
+  // Pure sandbox test first
+  const pureSandbox = { globalThis: {}, console, Date, Math, Set, Map, Number, String, Boolean, Array, Object, BigInt, JSON };
+  pureSandbox.globalThis = pureSandbox;
+  vm.runInNewContext(bridgeSrc, pureSandbox);
+  const B = pureSandbox.__fy1AgyRetitleBridge;
+
+  // 1. Active root detection catches hasActivity-only child subagent
+  const activeRoots = B.collectActiveRootIds(summaries);
+  assert.equal(activeRoots.has('c-cron-parent'), true);
+
+  // 2. collectProjectUnreadEntries: manual-only vs include-manual, excludes waiting/active-child/killed/archived
+  const allCronUnread = B.collectProjectUnreadEntries({
+    summaries,
+    projects,
+    projectId: 'proj-cron',
+    activeId: 'c-app-current',
+    includeManualUnread: true,
+  });
+  assert.deepEqual([...allCronUnread.map(x => x.cid)].sort(), ['c-cron-1', 'c-cron-attn', 'c-cron-manual']);
+
+  const nonManualCronUnread = B.collectProjectUnreadEntries({
+    summaries,
+    projects,
+    projectId: 'proj-cron',
+    activeId: 'c-app-current',
+    includeManualUnread: false,
+  });
+  assert.deepEqual([...nonManualCronUnread.map(x => x.cid)].sort(), ['c-cron-1', 'c-cron-attn']);
+
+  // Empty projectId maps cleanly to outside-of-project and matches standalone aliases
+  const standaloneUnread = B.collectProjectUnreadEntries({
+    summaries,
+    projects,
+    projectId: 'standalone',
+    activeId: 'c-app-current',
+    includeManualUnread: true,
+  });
+  assert.deepEqual([...standaloneUnread.map(x => x.cid)], ['c-standalone-empty']);
+
+  // Auto-read override ({ tsMs, clearManual: false }) must NOT suppress manual markedAsUnread
+  const autoOverrideMap = new Map([['c-cron-manual', { tsMs: 999_000, clearManual: false, setAt: Date.now() }]]);
+  const stillManualUnread = B.collectProjectUnreadEntries({
+    summaries,
+    projects,
+    projectId: 'proj-cron',
+    activeId: 'c-app-current',
+    readOverrides: autoOverrideMap,
+    includeManualUnread: true,
+  });
+  assert.equal(stillManualUnread.some(x => x.cid === 'c-cron-manual'), true);
+
+  // 3. computeAutoMuteTargets: respectManualUnread, hide_dot, idempotency, version advance, cooldown cap
+  const puCfg = { mutedProjects: ['proj-cron'], muteMode: 'auto_read', respectManualUnread: true };
+  const autoTargets = B.computeAutoMuteTargets({ summaries, projects, activeId: 'c-app-current', projectUnreadCfg: puCfg });
+  assert.deepEqual([...autoTargets.map(x => x.cid)].sort(), ['c-cron-1', 'c-cron-attn']);
+
+  const hideDotTargets = B.computeAutoMuteTargets({
+    summaries,
+    projects,
+    activeId: 'c-app-current',
+    projectUnreadCfg: { ...puCfg, muteMode: 'hide_dot' },
+  });
+  assert.equal(hideDotTargets.length, 0);
+
+  // Idempotent skip for same modMs, re-trigger on newer modMs
+  const processed = new Map([['c-cron-1', '300000']]);
+  const afterProcessed = B.computeAutoMuteTargets({
+    summaries,
+    projects,
+    activeId: 'c-app-current',
+    projectUnreadCfg: puCfg,
+    processedVersions: processed,
+  });
+  assert.equal(afterProcessed.some(x => x.cid === 'c-cron-1'), false);
+
+  const newerSummaries = {
+    ...summaries,
+    'c-cron-1': { ...summaries['c-cron-1'], lastModifiedTime: ts(305) },
+  };
+  const afterNewTurn = B.computeAutoMuteTargets({
+    summaries: newerSummaries,
+    projects,
+    activeId: 'c-app-current',
+    projectUnreadCfg: puCfg,
+    processedVersions: processed,
+  });
+  assert.equal(afterNewTurn.some(x => x.cid === 'c-cron-1' && x.version === '305000'), true);
+
+  // Cooldown / max-attempt guard
+  const cooldowns = new Map([['c-cron-attn', { version: '310000', attempts: 3, until: 0 }]]);
+  const afterCap = B.computeAutoMuteTargets({
+    summaries,
+    projects,
+    activeId: 'c-app-current',
+    projectUnreadCfg: puCfg,
+    failedCooldowns: cooldowns,
+    now: Date.now() + 60_000,
+  });
+  assert.equal(afterCap.some(x => x.cid === 'c-cron-attn'), false);
+
+  // 4. computeInboxData: muted project suppresses pure unread & retained row, keeps attention & manual unread (when respected), excludes killed
+  const inboxRes = B.computeInboxData({
+    summaries,
+    projects,
+    activeId: 'c-cron-1',
+    inboxConfig: { includeUnread: true, sortMode: 'recent', ignoredProjects: [] },
+    projectUnreadConfig: puCfg,
+    attentionEnabled: true,
+    retainedUnreadId: 'c-cron-1',
+  });
+  const inboxCids = [...inboxRes.items.map(x => x.cid)];
+  assert.equal(inboxCids.includes('c-cron-1'), false, 'muted pure unread & retained row must be suppressed');
+  assert.equal(inboxCids.includes('c-cron-killed'), false, 'killed conversation must be excluded');
+  assert.equal(inboxCids.includes('c-cron-attn'), true, 'pending attention in muted project must stay visible');
+  assert.equal(inboxCids.includes('c-cron-manual'), true, 'manual unread in muted project stays visible when respectManualUnread=true');
+  assert.equal(inboxCids.includes('c-app-unread'), true);
+
+  const inboxIgnoreManual = B.computeInboxData({
+    summaries,
+    projects,
+    activeId: 'c-app-current',
+    inboxConfig: { includeUnread: true, sortMode: 'recent', ignoredProjects: [] },
+    projectUnreadConfig: { ...puCfg, respectManualUnread: false },
+    attentionEnabled: true,
+  });
+  assert.equal(inboxIgnoreManual.items.some(x => x.cid === 'c-cron-manual'), false);
+
+  // 5. Runtime sandbox with mocked Redux store, service, and timers: verify RPC payload shape, pause guard, and CLI contract
+  const rpcCalls = [];
+  let failNextRpc = false;
+  let deferredRpc = null;
+  const liveSummaries = structuredClone(summaries);
+  const mockStore = {
+    getState: () => ({
+      trajectorySummaries: { summaries: liveSummaries },
+      sidebarProjects: { projects },
+    }),
+    dispatch() {},
+    subscribe() { return () => {}; },
+  };
+  const mockSvc = {
+    async updateConversationAnnotations(cids, patch, persist) {
+      rpcCalls.push({ cids: [...cids], patch: { ...patch }, persist });
+      if (deferredRpc) {
+        const p = deferredRpc;
+        deferredRpc = null;
+        await p;
+      }
+      if (failNextRpc) {
+        failNextRpc = false;
+        throw new Error('simulated rpc error');
+      }
+      for (const cid of cids) {
+        const entry = liveSummaries[cid];
+        if (!entry) continue;
+        entry.annotations = entry.annotations || {};
+        if (patch.lastUserViewTime) entry.annotations.lastUserViewTime = patch.lastUserViewTime;
+        if (patch.markedAsUnread !== undefined) entry.annotations.markedAsUnread = patch.markedAsUnread;
+      }
+    },
+  };
+  const mockRouter = { state: { location: { pathname: '/c/c-app-current' } }, navigate: async () => {}, subscribe: () => () => {} };
+  const fakeAnchor = {
+    __reactFiber$mock: {
+      tag: 10,
+      memoizedProps: { value: { store: mockStore } },
+      return: {
+        tag: 10,
+        memoizedProps: { value: mockSvc },
+        return: {
+          tag: 10,
+          memoizedProps: { value: mockRouter },
+          return: null,
+        },
+      },
+    },
+  };
+  const runtimeSandbox = {
+    globalThis: {},
+    console,
+    Date,
+    Math,
+    Set,
+    Map,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    BigInt,
+    JSON,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    window: { addEventListener() {}, removeEventListener() {} },
+    document: {
+      head: { appendChild() {} },
+      createElement() { return { setAttribute() {}, remove() {}, style: { setProperty() {}, removeProperty() {} } }; },
+      querySelector(sel) { return sel.includes('Message input') ? fakeAnchor : null; },
+      querySelectorAll() { return []; },
+      addEventListener() {},
+      removeEventListener() {},
+      documentElement: { addEventListener() {}, removeEventListener() {}, appendChild() {} },
+    },
+  };
+  runtimeSandbox.globalThis = runtimeSandbox;
+  vm.runInNewContext(bridgeSrc, runtimeSandbox);
+  const RT = runtimeSandbox.__fy1AgyRetitleBridge;
+
+  // listProjectUnread returns ok: true envelope with per-project unread counts
+  RT.syncOverlay({ enabled: true, projectUnread: { mutedProjects: ['proj-cron'], muteMode: 'auto_read', respectManualUnread: true } });
+  const listed = RT.listProjectUnread();
+  assert.equal(listed.ok, true);
+  const cronRow = listed.projects.find(p => p.projectId === 'proj-cron');
+  assert.equal(cronRow.muted, true);
+  assert.equal(cronRow.unreadCount, 3);
+  assert.equal(cronRow.manualUnreadCount, 1);
+
+  // runAutoMutePass sends ONLY lastUserViewTime (NO markedAsUnread: false) so concurrent manual unread cannot be clobbered!
+  const autoOk = await RT.runAutoMutePass();
+  assert.equal(autoOk, true);
+  assert.equal(rpcCalls.length, 1);
+  assert.deepEqual([...rpcCalls[0].cids].sort(), ['c-cron-1', 'c-cron-attn']);
+  assert.equal('markedAsUnread' in rpcCalls[0].patch, false);
+  assert.equal(liveSummaries['c-cron-manual'].annotations.markedAsUnread, true);
+
+  // Second runAutoMutePass is a strict no-op (idempotent)
+  assert.equal(await RT.runAutoMutePass(), false);
+  assert.equal(rpcCalls.length, 1);
+
+  // Native Mark Unread (false -> true) clears stale optimistic override on reconcileOptimisticRead
+  liveSummaries['c-cron-1'].annotations.markedAsUnread = true;
+  RT.reconcileOptimisticRead(liveSummaries);
+  const afterNativeMark = RT.listProjectUnread().projects.find(p => p.projectId === 'proj-cron');
+  assert.equal(afterNativeMark.manualUnreadCount, 2);
+
+  // markProjectRead clears ALL unread including manual unread, and distinguishes not_found / ambiguous / write_failed
+  const notFound = await RT.markProjectRead('no-such-project');
+  assert.equal(notFound.ok, false);
+  assert.equal(notFound.reason, 'project_not_found');
+
+  const ambiguous = await RT.markProjectRead('DuplicateName');
+  assert.equal(ambiguous.ok, false);
+  assert.equal(ambiguous.reason, 'ambiguous_project_name');
+  assert.equal(ambiguous.matches.length, 2);
+
+  failNextRpc = true;
+  const failedWrite = await RT.markProjectRead('Fy1Sync');
+  assert.equal(failedWrite.ok, false);
+  assert.equal(failedWrite.reason, 'write_failed');
+
+  const okRead = await RT.markProjectRead('Fy1Sync');
+  assert.equal(okRead.ok, true);
+  assert.equal(okRead.projectId, 'proj-app');
+  assert.equal(okRead.markedCount, 1);
+  assert.deepEqual([...okRead.conversationIds], ['c-app-unread']);
+  assert.equal(rpcCalls[rpcCalls.length - 1].patch.markedAsUnread, false);
+
+  // Fresh bridge listProjectUnread(configOverride) reflects persisted config even before syncOverlay pushes state
+  const freshSandbox = {
+    globalThis: {},
+    console, Date, Math, Set, Map, Number, String, Boolean, Array, Object, BigInt, JSON,
+    setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+    window: { addEventListener() {}, removeEventListener() {} },
+    document: {
+      head: { appendChild() {} },
+      createElement() { return { setAttribute() {}, remove() {}, style: { setProperty() {}, removeProperty() {} } }; },
+      querySelector(sel) { return sel.includes('Message input') ? fakeAnchor : null; },
+      querySelectorAll() { return []; },
+      addEventListener() {}, removeEventListener() {},
+      documentElement: { addEventListener() {}, removeEventListener() {}, appendChild() {} },
+    },
+  };
+  freshSandbox.globalThis = freshSandbox;
+  vm.runInNewContext(bridgeSrc, freshSandbox);
+  const freshListed = freshSandbox.__fy1AgyRetitleBridge.listProjectUnread({
+    enabled: false,
+    sidebarInbox: { ignoredProjects: ['Fy1Sync'] },
+    projectUnread: { mutedProjects: ['proj-cron'], muteMode: 'hide_dot', respectManualUnread: false },
+  });
+  assert.equal(freshListed.ok, true);
+  assert.equal(freshListed.enabled, false);
+  assert.equal(freshListed.muteMode, 'hide_dot');
+  assert.equal(freshListed.respectManualUnread, false);
+  assert.equal(freshListed.projects.find(p => p.projectId === 'proj-cron').muted, true);
+  assert.equal(freshListed.projects.find(p => p.projectId === 'proj-app').ignoredInInbox, true);
+  freshSandbox.__fy1AgyRetitleBridge.dispose();
+
+  // Pause (enabled: false) blocks auto-mute writes and invalidates in-flight completion
+  liveSummaries['c-cron-1'].annotations.markedAsUnread = false;
+  liveSummaries['c-cron-1'].lastModifiedTime = ts(900);
+  liveSummaries['c-cron-1'].annotations.lastUserViewTime = ts(100);
+  let releaseDeferred;
+  deferredRpc = new Promise(r => { releaseDeferred = r; });
+  const inFlight = RT.runAutoMutePass();
+  RT.syncOverlay({ enabled: false, projectUnread: { mutedProjects: ['proj-cron'], muteMode: 'auto_read', respectManualUnread: true } });
+  releaseDeferred();
+  await inFlight;
+  // While paused, further passes do nothing
+  liveSummaries['c-cron-1'].lastModifiedTime = ts(950);
+  liveSummaries['c-cron-1'].annotations.lastUserViewTime = ts(100);
+  const beforePausedCalls = rpcCalls.length;
+  assert.equal(await RT.runAutoMutePass(), false);
+  assert.equal(rpcCalls.length, beforePausedCalls);
+
+  RT.dispose();
+});
+
+test('page-bridge standalone header without native rightHost never nests strips and external button removal self-heals', () => {
+  const bridgeSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'page-bridge.js'), 'utf8');
+  const ts = sec => ({ seconds: BigInt(sec), nanos: 0 });
+
+  // Minimal DOM node tree with classList, attributes, children, closest, :scope querySelector & MutationObserver capture
+  const observers = [];
+  class MiniEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.nodeType = 1;
+      this.attrs = new Map();
+      this.children = [];
+      this.parentElement = null;
+      this.innerHTML = '';
+      this.title = '';
+      this._className = '';
+      this.style = {
+        _props: new Map(),
+        setProperty(k, v) { this._props.set(k, v); },
+        removeProperty(k) { this._props.delete(k); },
+      };
+      this.classList = {
+        contains: cls => this._className.split(/\s+/).filter(Boolean).includes(cls),
+      };
+    }
+    get className() { return this._className; }
+    set className(v) { this._className = String(v || ''); }
+    get isConnected() {
+      let cur = this;
+      while (cur.parentElement) cur = cur.parentElement;
+      return cur.tagName === 'DOCUMENT';
+    }
+    get firstElementChild() { return this.children[0] || null; }
+    get firstChild() { return this.children[0] || null; }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    hasAttribute(k) { return this.attrs.has(k); }
+    removeAttribute(k) { this.attrs.delete(k); }
+    appendChild(child) {
+      if (child.parentElement) child.parentElement.removeChild(child);
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      if (child.parentElement) child.parentElement.removeChild(child);
+      child.parentElement = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx >= 0) this.children.splice(idx, 0, child);
+      else this.children.push(child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) {
+        this.children.splice(idx, 1);
+        child.parentElement = null;
+      }
+      return child;
+    }
+    remove() {
+      if (this.parentElement) this.parentElement.removeChild(this);
+    }
+    matches(sel) {
+      return sel.split(',').some(part => {
+        const s = part.trim();
+        if (!s) return false;
+        const chunks = s.match(/(?:\.[^.\[\s>]+|\[[^\]]+\])/g) || [];
+        if (!chunks.length) return false;
+        return chunks.every(tok => {
+          if (tok.startsWith('.')) return this.classList.contains(tok.slice(1));
+          const m = tok.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
+          if (!m) return false;
+          if (m[2] === undefined) return this.hasAttribute(m[1]);
+          return this.getAttribute(m[1]) === m[2];
+        });
+      });
+    }
+    closest(sel) {
+      for (let cur = this; cur && cur.nodeType === 1; cur = cur.parentElement) {
+        if (cur.matches(sel)) return cur;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const parts = sel.split(',').map(p => p.trim()).filter(Boolean);
+      const out = [];
+      const walk = (node, directOnly, matchSel) => {
+        for (const ch of node.children) {
+          if (ch.matches(matchSel) && !out.includes(ch)) out.push(ch);
+          if (!directOnly) walk(ch, false, matchSel);
+        }
+      };
+      for (const p of parts) {
+        if (p.startsWith(':scope > ')) {
+          walk(this, true, p.slice(9).trim());
+        } else if (p.includes(' > ')) {
+          const [p1, p2] = p.split(' > ').map(x => x.trim());
+          const parents = this.querySelectorAll(p1);
+          for (const par of parents) {
+            for (const ch of par.children) {
+              if (ch.matches(p2) && !out.includes(ch)) out.push(ch);
+            }
+          }
+        } else if (p.includes(' ')) {
+          const [p1, ...rest] = p.split(/\s+/);
+          const parents = this.querySelectorAll(p1);
+          for (const par of parents) {
+            for (const sub of par.querySelectorAll(rest.join(' '))) {
+              if (!out.includes(sub)) out.push(sub);
+            }
+          }
+        } else {
+          walk(this, false, p);
+        }
+      }
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+
+  const docRoot = new MiniEl('DOCUMENT');
+  const nav = new MiniEl('nav');
+  nav.setAttribute('role', 'navigation');
+  nav.setAttribute('aria-label', 'Sidebar');
+  docRoot.appendChild(nav);
+
+  // Standalone header with NO native right-side DIV (only h2 inside inner)
+  const dropWrap = new MiniEl('div');
+  dropWrap.setAttribute('data-sidebar-section-drop-id', 'standalone');
+  const sectionHeader = new MiniEl('div');
+  sectionHeader.setAttribute('data-testid', 'section-header');
+  sectionHeader.setAttribute('data-section-id', 'standalone');
+  const inner = new MiniEl('div');
+  inner.className = 'group/section-header flex items-center justify-between';
+  const h2 = new MiniEl('h2');
+  inner.appendChild(h2);
+  sectionHeader.appendChild(inner);
+  dropWrap.appendChild(sectionHeader);
+  nav.appendChild(dropWrap);
+
+  const summaries = {
+    'c-standalone-1': {
+      annotations: { title: '✅ 独立会话', lastUserViewTime: ts(100) },
+      lastModifiedTime: ts(300),
+      status: 1,
+      trajectoryMetadata: { projectId: 'outside-of-project' },
+    },
+  };
+  const stObj = {
+    trajectorySummaries: { summaries },
+    sidebarProjects: { projects: [{ id: 'outside-of-project', name: 'Outside of Project' }] },
+  };
+  nav.__reactFiber$dom = {
+    tag: 10,
+    memoizedProps: { value: { store: { getState: () => stObj, dispatch() {}, subscribe: () => () => {} } } },
+    return: null,
+  };
+
+  let scheduledRenders = 0;
+  let queuedRaf = null;
+  const domSandbox = {
+    globalThis: {},
+    console, Date, Math, Set, Map, Number, String, Boolean, Array, Object, BigInt, JSON,
+    setTimeout, clearTimeout,
+    requestAnimationFrame: cb => { scheduledRenders++; queuedRaf = cb; return scheduledRenders; },
+    cancelAnimationFrame: () => { queuedRaf = null; },
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; observers.push(this); }
+      observe() {}
+      disconnect() {}
+    },
+    window: { addEventListener() {}, removeEventListener() {} },
+    document: {
+      head: { appendChild() {} },
+      body: docRoot,
+      createElement: tag => new MiniEl(tag),
+      querySelector: sel => (sel.includes('[role="navigation"][aria-label="Sidebar"]') ? nav : docRoot.querySelector(sel)),
+      querySelectorAll: sel => docRoot.querySelectorAll(sel),
+      addEventListener() {}, removeEventListener() {},
+      documentElement: { addEventListener() {}, removeEventListener() {}, appendChild() {} },
+    },
+  };
+  domSandbox.globalThis = domSandbox;
+  vm.runInNewContext(bridgeSrc, domSandbox);
+  const DB = domSandbox.__fy1AgyRetitleBridge;
+
+  DB.syncOverlay({ enabled: true, sidebarInbox: { enabled: false }, projectUnread: { mutedProjects: [], muteMode: 'auto_read', respectManualUnread: true } });
+
+  // Render repeatedly -> standalone without native rightHost must keep strictly 1 strip (never nest 1 -> 2!)
+  DB.renderProjectHeaders(stObj);
+  DB.renderProjectHeaders(stObj);
+  DB.renderProjectHeaders(stObj);
+  const strips = sectionHeader.querySelectorAll('.fy1-rt-proj-actions');
+  assert.equal(strips.length, 1);
+  assert.equal(strips[0].parentElement, inner);
+  assert.equal(strips[0].querySelectorAll('.fy1-rt-proj-btn').length, 2);
+
+  // External removal of read button inside strip (WITHOUT data-fy1-removing) -> observer must schedule render and restore button!
+  const readBtn = strips[0].querySelector('[data-fy1-proj-act="read"]');
+  assert.ok(readBtn);
+  readBtn.remove();
+  assert.equal(strips[0].querySelectorAll('.fy1-rt-proj-btn').length, 1);
+  const sidebarObs = observers[observers.length - 1];
+  const beforeRenders = scheduledRenders;
+  sidebarObs.cb([{ type: 'childList', target: strips[0], addedNodes: [], removedNodes: [readBtn] }]);
+  assert.equal(scheduledRenders, beforeRenders + 1, 'external button removal inside strip must trigger re-render');
+  if (queuedRaf) { const fn = queuedRaf; queuedRaf = null; fn(); }
+  assert.equal(strips[0].querySelectorAll('.fy1-rt-proj-btn').length, 2, 're-render must restore externally removed button');
+
+  // Intentional removal marked with data-fy1-removing="1" must NOT trigger re-render loop
+  const intentional = strips[0].querySelector('[data-fy1-proj-act="read"]');
+  intentional.setAttribute('data-fy1-removing', '1');
+  const beforeIntentional = scheduledRenders;
+  sidebarObs.cb([{ type: 'childList', target: strips[0], addedNodes: [], removedNodes: [intentional] }]);
+  assert.equal(scheduledRenders, beforeIntentional, 'intentional removal must not self-trigger observer loop');
+
+  DB.dispose();
 });

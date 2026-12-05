@@ -219,7 +219,7 @@ export function createCdpBridge({
     return null;
   }
 
-  async function evalOnPrimary(expr, { awaitPromise = false } = {}) {
+  async function evalOnPrimary(expr, { awaitPromise = false, throwOnException = false } = {}) {
     let client = primaryClient();
     if (!client) {
       await pollOnce();
@@ -232,6 +232,10 @@ export function createCdpBridge({
       awaitPromise,
       returnByValue: true,
     });
+    if (res?.exceptionDetails && throwOnException) {
+      const desc = res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'CDP evaluation failed';
+      throw new Error(String(desc));
+    }
     return res?.result?.value ?? null;
   }
 
@@ -257,6 +261,44 @@ export function createCdpBridge({
     },
     async listSummaries() {
       return evalOnPrimary('globalThis.__fy1AgyRetitleBridge?.listSummaries()');
+    },
+    async listProjectUnread(configOverride = null) {
+      let client = primaryClient();
+      if (!client) {
+        await pollOnce();
+        client = primaryClient();
+      }
+      if (!client) return { ok: false, reason: 'cdp_disconnected' };
+      try {
+        const arg = configOverride ? JSON.stringify(configOverride) : 'null';
+        const val = await evalOnPrimary(`globalThis.__fy1AgyRetitleBridge?.listProjectUnread?.(${arg})`, { throwOnException: true });
+        if (!val || typeof val !== 'object') {
+          return { ok: false, reason: 'bridge_unavailable' };
+        }
+        return val;
+      } catch (err) {
+        return { ok: false, reason: 'eval_failed', message: String(err?.message || err).slice(0, 300) };
+      }
+    },
+    async markProjectRead(projectRef) {
+      let client = primaryClient();
+      if (!client) {
+        await pollOnce();
+        client = primaryClient();
+      }
+      if (!client) return { ok: false, reason: 'cdp_disconnected' };
+      try {
+        const val = await evalOnPrimary(
+          `globalThis.__fy1AgyRetitleBridge?.markProjectRead?.(${JSON.stringify(String(projectRef || ''))})`,
+          { awaitPromise: true, throwOnException: true },
+        );
+        if (!val || typeof val !== 'object') {
+          return { ok: false, reason: 'bridge_unavailable' };
+        }
+        return val;
+      } catch (err) {
+        return { ok: false, reason: 'eval_failed', message: String(err?.message || err).slice(0, 300) };
+      }
     },
     health() {
       const openWindows = [...clients.values()].filter(c => c.socket.readyState === WebSocket.OPEN).length;

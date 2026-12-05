@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = '0.6.12';
+  const VERSION = '0.7.0';
   if (globalThis.__fy1AgyRetitleBridge?.version === VERSION) return;
   try { globalThis.__fy1AgyRetitleBridge?.dispose?.(); } catch {}
 
@@ -9,6 +9,10 @@
   const MENU_CLASS = 'fy1-rt-att-menu';
   const TIP_CLASS = 'fy1-rt-tooltip';
   const RENAME_CLASS = 'fy1-rt-rename-pop';
+  const PROJ_ACTIONS_CLASS = 'fy1-rt-proj-actions';
+  const PROJ_BTN_CLASS = 'fy1-rt-proj-btn';
+  const PROJ_MUTED_BADGE_CLASS = 'fy1-rt-proj-muted-badge';
+  const MUTED_DOT_ATTR = 'data-fy1-muted-dot';
   const MASK_ATTR = 'data-fy1-retitle-masked';
   const INBOX_HOST_ATTR = 'data-fy1-retitle-inbox-host';
   const UNIFIED_SCROLL_ATTR = 'data-fy1-unified-scroll';
@@ -16,10 +20,23 @@
   const SB_THUMB_CLASS = 'fy1-rt-sb-thumb';
   const LS_COLLAPSED = 'fy1_retitle_inbox_collapsed';
   const LS_FILTER = 'fy1_retitle_inbox_filter';
+  const STANDALONE_PROJECT_ID = 'outside-of-project';
+  const STANDALONE_ALIASES = new Set([
+    'outside-of-project',
+    'outside of project',
+    'standalone',
+    '未分组会话',
+    'not in project',
+    '未关联项目',
+  ]);
   const INBOX_PREVIEW_LIMIT = 6;
   const TOOLTIP_DELAY_MS = 300;
   const TOOLTIP_WARM_WINDOW_MS = 200;
   const SB_HIDE_DELAY_MS = 700;
+  const AUTO_MUTE_DEBOUNCE_MS = 400;
+  const AUTO_MUTE_COOLDOWN_MS = 15000;
+  const AUTO_MUTE_MAX_ATTEMPTS = 3;
+  const OPTIMISTIC_READ_TTL_MS = 10000;
 
   // Exact Antigravity native Material Symbols SVG paths (extracted 1:1 from main.js, viewBox 0 -960 960 960)
   const NATIVE_ICON_PATHS = {
@@ -101,6 +118,11 @@
       ignoredProjects: [],
       maxHeightPx: 220,
     },
+    projectUnread: {
+      mutedProjects: [],
+      muteMode: 'auto_read',
+      respectManualUnread: true,
+    },
     iconMap: {},
     emojiSpecs: {},
   };
@@ -151,6 +173,12 @@
   let measureCtx = null;
   const pendingActions = [];
   const optimisticReadAt = new Map();
+  const autoMutedVersion = new Map();
+  const inFlightAutoMute = new Set();
+  const autoMuteCooldown = new Map();
+  const lastSeenMarkedUnread = new Map();
+  let autoMuteTimer = null;
+  let autoMuteEpoch = 0;
   let actionSeq = 0;
 
   let inboxCollapsed = false;
@@ -732,9 +760,71 @@
       .fy1-rt-inbox-item .${ICON_CLASS} {
         margin-right: 0;
       }
-      .fy1-rt-row-btn[data-stop="1"]:hover {
-        color: ${dangerColor} !important;
-        background: ${dangerBg} !important;
+      [data-testid="conversation-row-sidebar"][${MUTED_DOT_ATTR}="1"] [data-testid="status-unread-dot"] {
+        display: none !important;
+      }
+      .${PROJ_MUTED_BADGE_CLASS} {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        margin-left: 4px;
+        border-radius: 5px;
+        flex: 0 0 auto;
+        color: var(--muted-foreground, ${typo.mutedColor});
+        opacity: 0.65;
+        cursor: pointer;
+        pointer-events: auto;
+        transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+      }
+      .${PROJ_MUTED_BADGE_CLASS}:hover,
+      .${PROJ_MUTED_BADGE_CLASS}:focus-visible {
+        opacity: 1;
+        background: var(--sidebar-secondary, ${tabActiveBg});
+        color: var(--foreground, ${typo.color});
+        outline: none;
+      }
+      .${PROJ_ACTIONS_CLASS} {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: var(--fy1-proj-hover-right, 60px);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 2;
+        transition: opacity 120ms ease;
+      }
+      [data-testid="project-header-container"]:hover > .${PROJ_ACTIONS_CLASS},
+      [data-testid="project-header-container"]:focus-within > .${PROJ_ACTIONS_CLASS} {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      [data-testid="project-header-container"][data-fy1-proj-slots]:hover [data-testid="project-header"],
+      [data-testid="project-header-container"][data-fy1-proj-slots]:focus-within [data-testid="project-header"] {
+        padding-right: var(--fy1-proj-pr, 88px) !important;
+      }
+      .${PROJ_ACTIONS_CLASS}[data-fy1-standalone="1"] {
+        position: static;
+        right: auto;
+        top: auto;
+        bottom: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      [data-testid="section-header"]:hover .${PROJ_ACTIONS_CLASS}[data-fy1-standalone="1"],
+      [data-testid="section-header"]:focus-within .${PROJ_ACTIONS_CLASS}[data-fy1-standalone="1"] {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .${PROJ_BTN_CLASS}[data-muted="1"] {
+        color: var(--foreground, ${typo.color});
       }
     `;
   }
@@ -1158,7 +1248,291 @@
     retainedUnreadPendingUntil = 0;
   }
 
-  async function markConversationsRead(entries) {
+  function removeOwnEl(el) {
+    if (!el) return;
+    try { el.setAttribute('data-fy1-removing', '1'); } catch {}
+    try { el.remove(); } catch {}
+  }
+
+  function canonicalizeProjectKey(raw) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) return '';
+    if (STANDALONE_ALIASES.has(trimmed.toLowerCase())) {
+      return STANDALONE_PROJECT_ID;
+    }
+    return trimmed;
+  }
+
+  function normalizeProjectId(summary) {
+    const raw = String(summary?.trajectoryMetadata?.projectId || summary?.projectId || '').trim();
+    return canonicalizeProjectKey(raw) || STANDALONE_PROJECT_ID;
+  }
+
+  function isTopLevelVisibleSummary(s) {
+    if (!s) return false;
+    if (s.parentConversationId || s.trajectoryMetadata?.parentConversationId) return false;
+    if (Number(s.trajectoryMetadata?.nestingDepth || 0) > 0) return false;
+    if (s.trajectoryMetadata?.sourceMetadata?.hideFromConversationList) return false;
+    return true;
+  }
+
+  function isSummarySelfActiveOrWaiting(s) {
+    if (!s || s.killed) return false;
+    const st = Number(s.status || 0);
+    if (st === 2 || st === 3 || st === 4) return true;
+    if (Boolean(s.hasActivity) || Boolean(s.notFullyIdle)) return true;
+    if (Boolean(s.hasRunningSubagents) || Boolean(s.hasActiveChildren)) return true;
+    if (Array.isArray(s.waitingSteps) && s.waitingSteps.length > 0) return true;
+    return false;
+  }
+
+  function collectActiveRootIds(summaries) {
+    const activeRoots = new Set();
+    if (!summaries || typeof summaries !== 'object') return activeRoots;
+    const parentOf = entry => String(entry?.trajectoryMetadata?.parentConversationId || entry?.parentConversationId || '').trim();
+    const rootOf = startId => {
+      let cur = startId;
+      const visited = new Set();
+      for (let depth = 0; depth < 8 && cur && !visited.has(cur); depth++) {
+        visited.add(cur);
+        const item = summaries[cur];
+        if (!item) break;
+        const explicitRoot = String(item?.trajectoryMetadata?.rootConversationId || item?.rootConversationId || '').trim();
+        if (explicitRoot && explicitRoot !== cur) return explicitRoot;
+        const parent = parentOf(item);
+        if (!parent || parent === cur) return cur;
+        cur = parent;
+      }
+      return cur;
+    };
+    for (const [id, entry] of Object.entries(summaries)) {
+      if (!entry || entry.killed) continue;
+      const isChild = Boolean(parentOf(entry) || Number(entry?.trajectoryMetadata?.nestingDepth || 0) > 0);
+      if (!isChild) continue;
+      if (!isSummarySelfActiveOrWaiting(entry)) continue;
+      const rootId = rootOf(id);
+      if (rootId && rootId !== id) activeRoots.add(rootId);
+    }
+    return activeRoots;
+  }
+
+  function isConversationRunningOrWaiting(s, cid = '', activeRootIds = null) {
+    if (isSummarySelfActiveOrWaiting(s)) return true;
+    return Boolean(cid && activeRootIds?.has?.(cid));
+  }
+
+  function resolveReadOverride(readOverrides, cid) {
+    if (!readOverrides || !cid) return { tsMs: 0, clearManual: false, setAt: 0 };
+    const raw = readOverrides.get ? readOverrides.get(cid) : readOverrides[cid];
+    if (!raw) return { tsMs: 0, clearManual: false, setAt: 0 };
+    if (typeof raw === 'number') {
+      const tsMs = Number.isFinite(raw) ? raw : 0;
+      return { tsMs, clearManual: tsMs > 0, setAt: 0 };
+    }
+    const tsMs = Number(raw.tsMs || 0);
+    return {
+      tsMs: Number.isFinite(tsMs) ? tsMs : 0,
+      clearManual: Boolean(raw.clearManual),
+      setAt: Number(raw.setAt || 0),
+    };
+  }
+
+  function reconcileOptimisticRead(summaries, now = Date.now()) {
+    if (!summaries || typeof summaries !== 'object') return;
+    for (const [cid, s] of Object.entries(summaries)) {
+      const curManual = Boolean(s?.annotations?.markedAsUnread);
+      const prevManual = lastSeenMarkedUnread.get(cid);
+      if (prevManual === false && curManual === true) {
+        optimisticReadAt.delete(cid);
+        autoMutedVersion.delete(cid);
+        autoMuteCooldown.delete(cid);
+      }
+      lastSeenMarkedUnread.set(cid, curManual);
+    }
+    for (const cid of lastSeenMarkedUnread.keys()) {
+      if (!Object.prototype.hasOwnProperty.call(summaries, cid)) {
+        lastSeenMarkedUnread.delete(cid);
+      }
+    }
+    for (const [cid, raw] of optimisticReadAt.entries()) {
+      const s = summaries[cid];
+      if (!s) {
+        optimisticReadAt.delete(cid);
+        continue;
+      }
+      const entry = resolveReadOverride(optimisticReadAt, cid);
+      const serverViewMs = tsToMs(s.annotations?.lastUserViewTime);
+      const serverManual = Boolean(s.annotations?.markedAsUnread);
+      const serverCaughtUp = serverViewMs >= entry.tsMs - 1000 && (!entry.clearManual || !serverManual);
+      const expired = entry.setAt > 0 && (now - entry.setAt > OPTIMISTIC_READ_TTL_MS);
+      if (serverCaughtUp || expired) {
+        optimisticReadAt.delete(cid);
+      }
+    }
+  }
+
+  function buildNormalizedMuteSet(projectUnreadCfg = state.projectUnread) {
+    const out = new Set();
+    const list = Array.isArray(projectUnreadCfg?.mutedProjects) ? projectUnreadCfg.mutedProjects : [];
+    for (const raw of list) {
+      const canon = canonicalizeProjectKey(raw);
+      if (canon) out.add(canon.toLowerCase());
+    }
+    return out;
+  }
+
+  function isProjectMuted(projectId, projectName = '', projectUnreadCfg = state.projectUnread) {
+    const mutedSet = buildNormalizedMuteSet(projectUnreadCfg);
+    if (!mutedSet.size) return false;
+    const canonId = canonicalizeProjectKey(projectId);
+    const canonName = canonicalizeProjectKey(projectName);
+    return Boolean(
+      (canonId && mutedSet.has(canonId.toLowerCase())) ||
+      (canonName && mutedSet.has(canonName.toLowerCase())),
+    );
+  }
+
+  function updateLocalMuteList(currentList, { projectId = '', projectName = '', muted = true } = {}) {
+    const cur = Array.isArray(currentList) ? currentList : [];
+    const canonId = canonicalizeProjectKey(projectId);
+    const canonName = canonicalizeProjectKey(projectName);
+    const target = canonId || canonName;
+    if (!target) return [...cur];
+    const keys = new Set();
+    if (canonId) keys.add(canonId.toLowerCase());
+    if (canonName) keys.add(canonName.toLowerCase());
+    const filtered = cur.filter(item => {
+      const canonItem = canonicalizeProjectKey(item);
+      return canonItem && !keys.has(canonItem.toLowerCase());
+    });
+    return muted ? [...filtered, target] : filtered;
+  }
+
+  function invalidateAutoMute() {
+    autoMuteEpoch++;
+    clearTimeout(autoMuteTimer);
+    autoMuteTimer = null;
+  }
+
+  function collectProjectUnreadEntries({
+    summaries = {},
+    projects = [],
+    projectId = '',
+    activeId = '',
+    readOverrides = optimisticReadAt,
+    includeManualUnread = true,
+  } = {}) {
+    const rawTarget = String(projectId || '').trim();
+    if (!rawTarget) return [];
+    let targetCanon = canonicalizeProjectKey(rawTarget);
+    const projectList = Array.isArray(projects) ? projects : [];
+    const byId = new Map();
+    for (const p of projectList) {
+      if (p?.id) byId.set(String(p.id).toLowerCase(), String(p.id));
+    }
+    if (byId.has(targetCanon.toLowerCase())) {
+      targetCanon = byId.get(targetCanon.toLowerCase());
+    } else if (targetCanon !== STANDALONE_PROJECT_ID) {
+      const byName = projectList.filter(p => p?.name && String(p.name).trim().toLowerCase() === targetCanon.toLowerCase());
+      if (byName.length === 1 && byName[0]?.id) {
+        targetCanon = String(byName[0].id);
+      }
+    }
+
+    const activeRootIds = collectActiveRootIds(summaries);
+    const targetLower = targetCanon.toLowerCase();
+    const entries = [];
+    for (const [cid, s] of Object.entries(summaries || {})) {
+      if (!cid || !s) continue;
+      if (!isTopLevelVisibleSummary(s)) continue;
+      if (s.annotations?.archived || s.killed) continue;
+      if (isConversationRunningOrWaiting(s, cid, activeRootIds)) continue;
+
+      const entryPid = normalizeProjectId(s);
+      if (entryPid.toLowerCase() !== targetLower) continue;
+
+      const override = resolveReadOverride(readOverrides, cid);
+      const modMs = tsToMs(s.lastModifiedTime);
+      const viewMs = Math.max(tsToMs(s.annotations?.lastUserViewTime), override.tsMs);
+      const markedUnread = Boolean(s.annotations?.markedAsUnread) && !override.clearManual;
+      const isCurrent = Boolean(activeId && cid === activeId);
+
+      if (markedUnread) {
+        if (!includeManualUnread) continue;
+        entries.push({ cid, modMs, markedUnread: true, projectId: entryPid });
+        continue;
+      }
+      if (!isCurrent && modMs > 0 && modMs > viewMs) {
+        entries.push({ cid, modMs, markedUnread: false, projectId: entryPid });
+      }
+    }
+    return entries;
+  }
+
+  function computeAutoMuteTargets({
+    summaries = {},
+    projects = [],
+    activeId = '',
+    projectUnreadCfg = state.projectUnread,
+    readOverrides = optimisticReadAt,
+    processedVersions = autoMutedVersion,
+    inFlightIds = inFlightAutoMute,
+    failedCooldowns = autoMuteCooldown,
+    now = Date.now(),
+  } = {}) {
+    if (!projectUnreadCfg || projectUnreadCfg.muteMode === 'hide_dot') return [];
+    const mutedSet = buildNormalizedMuteSet(projectUnreadCfg);
+    if (!mutedSet.size) return [];
+
+    const includeManualUnread = projectUnreadCfg.respectManualUnread === false;
+    const projectNameById = {};
+    for (const p of Array.isArray(projects) ? projects : []) {
+      if (p?.id) projectNameById[String(p.id)] = String(p.name || '');
+    }
+    const activeRootIds = collectActiveRootIds(summaries);
+    const targets = [];
+
+    for (const [cid, s] of Object.entries(summaries || {})) {
+      if (!cid || !s) continue;
+      if (!isTopLevelVisibleSummary(s)) continue;
+      if (s.annotations?.archived || s.killed) continue;
+      if (isConversationRunningOrWaiting(s, cid, activeRootIds)) continue;
+
+      const pid = normalizeProjectId(s);
+      const pname = projectNameById[pid] || '';
+      const canonPid = canonicalizeProjectKey(pid);
+      const canonName = canonicalizeProjectKey(pname);
+      const muted = Boolean(
+        (canonPid && mutedSet.has(canonPid.toLowerCase())) ||
+        (canonName && mutedSet.has(canonName.toLowerCase())),
+      );
+      if (!muted) continue;
+
+      const override = resolveReadOverride(readOverrides, cid);
+      const modMs = tsToMs(s.lastModifiedTime);
+      const viewMs = Math.max(tsToMs(s.annotations?.lastUserViewTime), override.tsMs);
+      const markedUnread = Boolean(s.annotations?.markedAsUnread) && !override.clearManual;
+      const isCurrent = Boolean(activeId && cid === activeId);
+
+      if (markedUnread) {
+        if (!includeManualUnread) continue;
+      } else if (isCurrent || !(modMs > 0 && modMs > viewMs)) {
+        continue;
+      }
+
+      const version = markedUnread ? `manual:${modMs}` : String(modMs);
+      if (processedVersions?.get?.(cid) === version) continue;
+      if (inFlightIds?.has?.(cid)) continue;
+      const cd = failedCooldowns?.get?.(cid);
+      if (cd && cd.version === version && (cd.until > now || cd.attempts >= AUTO_MUTE_MAX_ATTEMPTS)) {
+        continue;
+      }
+      targets.push({ cid, modMs, markedUnread, version, projectId: pid });
+    }
+    return targets;
+  }
+
+  async function markConversationsRead(entries, { clearManual = true } = {}) {
     const list = (Array.isArray(entries) ? entries : [entries]).filter(e => e?.cid);
     if (!list.length) return false;
     const svc = getService();
@@ -1166,21 +1540,27 @@
 
     const maxMod = list.reduce((m, e) => Math.max(m, Number(e.modMs || 0)), 0);
     const tsMs = Math.max(Date.now(), maxMod + 1000);
+    const setAt = Date.now();
     const cids = list.map(e => e.cid);
     if (retainedUnreadCid && cids.includes(retainedUnreadCid)) {
       clearRetainedUnread();
     }
-    for (const cid of cids) optimisticReadAt.set(cid, tsMs);
+    for (const cid of cids) {
+      optimisticReadAt.set(cid, { tsMs, clearManual: Boolean(clearManual), setAt });
+    }
     scheduleRender();
 
+    const patch = { lastUserViewTime: makeTimestampProto(tsMs) };
+    if (clearManual) patch.markedAsUnread = false;
+
     try {
-      await svc.updateConversationAnnotations(cids, {
-        lastUserViewTime: makeTimestampProto(tsMs),
-        markedAsUnread: false,
-      }, true);
+      await svc.updateConversationAnnotations(cids, patch, true);
       return true;
     } catch {
-      for (const cid of cids) optimisticReadAt.delete(cid);
+      for (const cid of cids) {
+        const cur = optimisticReadAt.get(cid);
+        if (cur && cur.setAt === setAt) optimisticReadAt.delete(cid);
+      }
       scheduleRender();
       return false;
     }
@@ -1191,12 +1571,122 @@
     const svc = getService();
     if (!svc) return false;
     optimisticReadAt.delete(cid);
+    autoMutedVersion.delete(cid);
+    autoMuteCooldown.delete(cid);
     try {
       await svc.updateConversationAnnotations([cid], { markedAsUnread: true }, true);
       scheduleRender();
       return true;
     } catch {
       return false;
+    }
+  }
+
+  async function runAutoMutePass() {
+    if (disposed || !state.enabled) return false;
+    const puCfg = state.projectUnread || {};
+    if (puCfg.muteMode === 'hide_dot' || !Array.isArray(puCfg.mutedProjects) || !puCfg.mutedProjects.length) {
+      return false;
+    }
+    const st = getStore()?.getState?.();
+    const summaries = st?.trajectorySummaries?.summaries;
+    if (!summaries) return false;
+
+    reconcileOptimisticRead(summaries);
+    const targets = computeAutoMuteTargets({
+      summaries,
+      projects: st.sidebarProjects?.projects || [],
+      activeId: currentConversationId(),
+      projectUnreadCfg: puCfg,
+      readOverrides: optimisticReadAt,
+      processedVersions: autoMutedVersion,
+      inFlightIds: inFlightAutoMute,
+      failedCooldowns: autoMuteCooldown,
+    });
+    if (!targets.length) return false;
+
+    const runEpoch = autoMuteEpoch;
+    const clearManual = puCfg.respectManualUnread === false;
+    if (disposed || !state.enabled || runEpoch !== autoMuteEpoch) return false;
+
+    for (const t of targets) inFlightAutoMute.add(t.cid);
+    let ok = false;
+    try {
+      ok = await markConversationsRead(targets, { clearManual });
+    } finally {
+      for (const t of targets) inFlightAutoMute.delete(t.cid);
+    }
+
+    if (disposed || !state.enabled || runEpoch !== autoMuteEpoch) return ok;
+
+    if (ok) {
+      for (const t of targets) {
+        autoMutedVersion.set(t.cid, t.version);
+        autoMuteCooldown.delete(t.cid);
+      }
+      if (autoMutedVersion.size > 2000) {
+        const excess = autoMutedVersion.size - 1500;
+        let dropped = 0;
+        for (const k of autoMutedVersion.keys()) {
+          autoMutedVersion.delete(k);
+          if (++dropped >= excess) break;
+        }
+      }
+    } else {
+      const now = Date.now();
+      for (const t of targets) {
+        const prev = autoMuteCooldown.get(t.cid);
+        const attempts = prev && prev.version === t.version ? prev.attempts + 1 : 1;
+        autoMuteCooldown.set(t.cid, { version: t.version, attempts, until: now + AUTO_MUTE_COOLDOWN_MS });
+      }
+    }
+    return ok;
+  }
+
+  function scheduleAutoMute(delayMs = AUTO_MUTE_DEBOUNCE_MS) {
+    if (disposed || !state.enabled) return;
+    const puCfg = state.projectUnread || {};
+    if (puCfg.muteMode === 'hide_dot' || !Array.isArray(puCfg.mutedProjects) || !puCfg.mutedProjects.length) {
+      return;
+    }
+    clearTimeout(autoMuteTimer);
+    autoMuteTimer = setTimeout(() => {
+      autoMuteTimer = null;
+      if (!disposed && state.enabled) void runAutoMutePass();
+    }, Math.max(0, Number(delayMs) || 0));
+  }
+
+  function toggleProjectUnreadMute(projectId, projectName, muted) {
+    const canonId = canonicalizeProjectKey(projectId);
+    const cleanName = String(projectName || '').trim();
+    if (!canonId && !cleanName) return;
+
+    const prevCfg = state.projectUnread || { mutedProjects: [], muteMode: 'auto_read', respectManualUnread: true };
+    const nextList = updateLocalMuteList(prevCfg.mutedProjects, {
+      projectId: canonId,
+      projectName: cleanName,
+      muted: Boolean(muted),
+    });
+    invalidateAutoMute();
+    state.projectUnread = { ...prevCfg, mutedProjects: nextList };
+
+    if (muted && retainedUnreadCid) {
+      const summaries = getStore()?.getState?.()?.trajectorySummaries?.summaries || {};
+      const rs = summaries[retainedUnreadCid];
+      if (rs && normalizeProjectId(rs).toLowerCase() === (canonId || canonicalizeProjectKey(cleanName)).toLowerCase()) {
+        const keepManual = prevCfg.respectManualUnread !== false && Boolean(rs.annotations?.markedAsUnread);
+        if (!keepManual) clearRetainedUnread();
+      }
+    }
+
+    reportAction({
+      type: muted ? 'mute_project_unread' : 'unmute_project_unread',
+      projectId: canonId || canonicalizeProjectKey(cleanName),
+      projectName: cleanName,
+    });
+    scheduleRender();
+    if (muted && state.enabled && state.projectUnread.muteMode !== 'hide_dot') {
+      scheduleAutoMute(0);
     }
   }
 
@@ -1210,16 +1700,18 @@
 
     const patch = { title: nextTitle };
     let tsMs = 0;
+    const setAt = Date.now();
     if (alsoMarkRead && nextState === 'done') {
       tsMs = Math.max(Date.now(), Number(modMs || 0) + 1000);
       patch.lastUserViewTime = makeTimestampProto(tsMs);
-      optimisticReadAt.set(cid, tsMs);
+      patch.markedAsUnread = false;
+      optimisticReadAt.set(cid, { tsMs, clearManual: true, setAt });
     }
 
     try {
       await svc.updateConversationAnnotations([cid], patch, true);
     } catch {
-      if (tsMs) optimisticReadAt.delete(cid);
+      if (tsMs && optimisticReadAt.get(cid)?.setAt === setAt) optimisticReadAt.delete(cid);
       scheduleRender();
       return false;
     }
@@ -1522,28 +2014,31 @@
     const rawTitle = String(s?.annotations?.title || s?.summary || fallbackTitle || '').trim();
     const lead = leadingPrefixes(rawTitle);
     const modMs = tsToMs(s?.lastModifiedTime);
-    const overrideMs = optimisticReadAt.get(cid) || 0;
-    const viewMs = Math.max(tsToMs(s?.annotations?.lastUserViewTime), overrideMs);
-    const isRunning = Number(s?.status) === 2 || Boolean(s?.hasActivity);
+    const override = resolveReadOverride(optimisticReadAt, cid);
+    const viewMs = Math.max(tsToMs(s?.annotations?.lastUserViewTime), override.tsMs);
+    const activeRootIds = collectActiveRootIds(summaries);
+    const isRunning = isConversationRunningOrWaiting(s, cid, activeRootIds);
     const isCurrent = Boolean(cid && cid === currentConversationId());
-    const projectId = String(s?.trajectoryMetadata?.projectId || s?.projectId || '');
+    const projectId = normalizeProjectId(s);
     const projEntry = (st.sidebarProjects?.projects || []).find(p => p?.id === projectId);
     const projectName = projEntry?.name || '';
-    const displayProject = (!projectName || projectId === 'outside-of-project') ? '' : projectName;
+    const displayProject = (!projectName || projectId === STANDALONE_PROJECT_ID) ? '' : projectName;
     const projectKey = displayProject || (projectId || '');
-    const projectLabel = displayProject || (projectId === 'outside-of-project' ? '未分组会话' : projectId);
+    const projectLabel = displayProject || (projectId === STANDALONE_PROJECT_ID ? '未分组会话' : projectId);
     const ignoredSet = new Set(
       (Array.isArray(state.sidebarInbox?.ignoredProjects) ? state.sidebarInbox.ignoredProjects : [])
-        .map(x => String(x || '').trim().toLowerCase())
+        .map(x => canonicalizeProjectKey(x).toLowerCase())
         .filter(Boolean),
     );
     const isProjectIgnored = Boolean(
       (projectId && ignoredSet.has(projectId.toLowerCase())) ||
-      (projectName && ignoredSet.has(projectName.toLowerCase())),
+      (projectName && ignoredSet.has(canonicalizeProjectKey(projectName).toLowerCase())),
     );
-    const markedUnread = Boolean(s?.annotations?.markedAsUnread) && overrideMs === 0;
+    const isMutedProject = isProjectMuted(projectId, projectName, state.projectUnread);
+    const markedUnread = Boolean(s?.annotations?.markedAsUnread) && !override.clearManual;
     const isUnread = Boolean(
       state.sidebarInbox?.includeUnread !== false &&
+      !s?.killed &&
       !isRunning &&
       (markedUnread || (!isCurrent && modMs > 0 && modMs > viewMs)),
     );
@@ -1561,6 +2056,7 @@
       projectKey,
       projectLabel,
       isProjectIgnored,
+      isMutedProject,
     };
   }
 
@@ -2016,13 +2512,43 @@
       }
     }
     const attTarget = e.target?.closest?.(`.${ATT_CLASS}:not([data-fy1-readonly="1"])`);
-    if (attTarget || e.target?.closest?.('.fy1-rt-row-btn')) {
+    if (
+      attTarget ||
+      e.target?.closest?.('.fy1-rt-row-btn') ||
+      e.target?.closest?.(`.${PROJ_BTN_CLASS}`) ||
+      e.target?.closest?.(`.${PROJ_MUTED_BADGE_CLASS}`)
+    ) {
       if (e.type === 'pointerdown') dismissNativeMenus();
       swallowEvent(e);
     }
   }
 
+  function handleProjectControlActivation(el) {
+    if (!el) return;
+    hideTooltip(false);
+    closeMenu();
+    suppressAnchorClick = null;
+    const pid = el.getAttribute('data-fy1-proj-id') || '';
+    const pname = el.getAttribute('data-fy1-proj-name') || '';
+    const act = el.getAttribute('data-fy1-proj-act') || '';
+    if (!pid || !act) return;
+    if (act === 'read') {
+      void markProjectRead(pid);
+    } else if (act === 'mute') {
+      toggleProjectUnreadMute(pid, pname, true);
+    } else if (act === 'unmute') {
+      toggleProjectUnreadMute(pid, pname, false);
+    }
+  }
+
   function onWindowClickCapture(e) {
+    const projCtrl = e.target?.closest?.(`.${PROJ_BTN_CLASS},.${PROJ_MUTED_BADGE_CLASS}`);
+    if (projCtrl) {
+      swallowEvent(e);
+      handleProjectControlActivation(projCtrl);
+      return;
+    }
+
     const rowBtn = e.target?.closest?.('.fy1-rt-row-btn');
     if (rowBtn) {
       swallowEvent(e);
@@ -2047,9 +2573,6 @@
       if (act === 'archive') {
         closeMenu();
         void archiveConversation(cid);
-      } else if (act === 'stop') {
-        closeMenu();
-        void stopConversation(cid);
       } else if (act === 'pin') {
         closeMenu();
         void toggleConversationPinned(cid, !meta.isPinned);
@@ -2169,6 +2692,14 @@
   }
 
   function onGlobalKeyDown(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const projCtrl = e.target?.closest?.(`.${PROJ_MUTED_BADGE_CLASS},.${PROJ_BTN_CLASS}`);
+      if (projCtrl) {
+        swallowEvent(e);
+        handleProjectControlActivation(projCtrl);
+        return;
+      }
+    }
     if (e.key === 'Escape' && !dismissingNativeMenu) {
       if (activeMenu || activeRenamePop) {
         e.preventDefault();
@@ -2703,29 +3234,33 @@
     projects = [],
     activeId = '',
     inboxConfig = state.sidebarInbox,
+    projectUnreadConfig = state.projectUnread,
     attentionEnabled = state.attentionEnabled,
     readOverrides = optimisticReadAt,
     retainedUnreadId = '',
   } = {}) {
     const cfg = inboxConfig || {};
+    const puCfg = projectUnreadConfig || {};
     const includeUnread = cfg.includeUnread !== false;
     const sortMode = cfg.sortMode || 'recent';
+    const respectManualUnread = puCfg.respectManualUnread !== false;
     const ignoredSet = new Set(
       (Array.isArray(cfg.ignoredProjects) ? cfg.ignoredProjects : [])
-        .map(x => String(x || '').trim().toLowerCase())
+        .map(x => canonicalizeProjectKey(x).toLowerCase())
         .filter(Boolean),
     );
+    const mutedSet = buildNormalizedMuteSet(puCfg);
     const projectNameById = {};
     for (const p of Array.isArray(projects) ? projects : []) {
       if (p?.id) projectNameById[String(p.id)] = String(p.name || '');
     }
+    const activeRootIds = collectActiveRootIds(summaries);
 
     const items = [];
     for (const [cid, s] of Object.entries(summaries || {})) {
       if (!cid || !s) continue;
-      if (s.parentConversationId || s.trajectoryMetadata?.parentConversationId) continue;
-      if (Number(s.trajectoryMetadata?.nestingDepth || 0) > 0) continue;
-      if (s.annotations?.archived) continue;
+      if (!isTopLevelVisibleSummary(s)) continue;
+      if (s.annotations?.archived || s.killed) continue;
 
       const rawTitle = String(s.annotations?.title || s.summary || '').trim();
       if (!rawTitle) continue;
@@ -2734,32 +3269,40 @@
       const isPendingAttention = attentionEnabled !== false &&
         (lead.attention === 'awaiting_confirmation' || lead.attention === 'incomplete');
 
-      const projectId = String(s.trajectoryMetadata?.projectId || s.projectId || '');
+      const projectId = normalizeProjectId(s);
       const projectName = projectNameById[projectId] || '';
-      const displayProject = (!projectName || projectId === 'outside-of-project') ? '' : projectName;
-      const projectKey = displayProject || (projectId && projectId !== 'outside-of-project' ? projectId : '');
+      const displayProject = (!projectName || projectId === STANDALONE_PROJECT_ID) ? '' : projectName;
+      const projectKey = displayProject || (projectId && projectId !== STANDALONE_PROJECT_ID ? projectId : '');
 
-      const isRunning = Number(s.status) === 2 || Boolean(s.hasActivity);
+      const isRunning = isConversationRunningOrWaiting(s, cid, activeRootIds);
       const isCurrent = Boolean(activeId && cid === activeId);
       const modMs = tsToMs(s.lastModifiedTime);
-      const overrideMs = readOverrides?.get ? (readOverrides.get(cid) || 0) : Number(readOverrides?.[cid] || 0);
-      const viewMs = Math.max(tsToMs(s.annotations?.lastUserViewTime), overrideMs);
+      const override = resolveReadOverride(readOverrides, cid);
+      const viewMs = Math.max(tsToMs(s.annotations?.lastUserViewTime), override.tsMs);
+      const canonPidLower = canonicalizeProjectKey(projectId).toLowerCase();
+      const canonNameLower = canonicalizeProjectKey(projectName).toLowerCase();
       const isIgnoredProject = Boolean(
-        (projectId && ignoredSet.has(projectId.toLowerCase())) ||
-        (projectName && ignoredSet.has(projectName.toLowerCase())),
+        (canonPidLower && ignoredSet.has(canonPidLower)) ||
+        (canonNameLower && ignoredSet.has(canonNameLower)),
       );
-      const markedUnread = Boolean(s.annotations?.markedAsUnread) && overrideMs === 0;
+      const isMutedProject = Boolean(
+        (canonPidLower && mutedSet.has(canonPidLower)) ||
+        (canonNameLower && mutedSet.has(canonNameLower)),
+      );
+      const markedUnread = Boolean(s.annotations?.markedAsUnread) && !override.clearManual;
+      const suppressedByMute = Boolean(isMutedProject && !(respectManualUnread && markedUnread));
+      const suppressedUnread = isIgnoredProject || suppressedByMute;
       const isUnread = Boolean(
         includeUnread &&
         !isRunning &&
-        !isIgnoredProject &&
+        !suppressedUnread &&
         (markedUnread || (!isCurrent && modMs > 0 && modMs > viewMs)),
       );
       const isRetainedUnread = Boolean(
         includeUnread &&
         !isPendingAttention &&
         !isUnread &&
-        !isIgnoredProject &&
+        !suppressedUnread &&
         retainedUnreadId &&
         cid === retainedUnreadId &&
         isCurrent,
@@ -2784,8 +3327,8 @@
         modMs,
         projectId,
         projectName: displayProject,
-        projectKey: projectKey || (projectId === 'outside-of-project' ? 'outside-of-project' : ''),
-        projectLabel: displayProject || (projectId === 'outside-of-project' ? '未分组会话' : projectId),
+        projectKey: projectKey || (projectId === STANDALONE_PROJECT_ID ? STANDALONE_PROJECT_ID : ''),
+        projectLabel: displayProject || (projectId === STANDALONE_PROJECT_ID ? '未分组会话' : projectId),
       });
     }
 
@@ -2894,6 +3437,7 @@
       projects: st.sidebarProjects?.projects || [],
       activeId,
       inboxConfig: inboxCfg,
+      projectUnreadConfig: state.projectUnread,
       attentionEnabled: state.attentionEnabled,
       readOverrides: optimisticReadAt,
       retainedUnreadId: retainedUnreadCid,
@@ -2931,6 +3475,9 @@
       retainedUnreadCount,
       ignoredCount,
       (inboxCfg.ignoredProjects || []).join(','),
+      (state.projectUnread?.mutedProjects || []).join(','),
+      state.projectUnread?.muteMode || 'auto_read',
+      state.projectUnread?.respectManualUnread === false ? '0' : '1',
       armed ? 'A' : 'N',
       counts.all,
       counts.awaiting_confirmation,
@@ -3187,23 +3734,17 @@
         const hoverActions = document.createElement('div');
         hoverActions.className = 'agy-row-actions fy1-rt-inbox-hover-actions absolute top-0 bottom-0 -right-1 pl-6 flex items-center justify-end gap-0.5 z-10 [&>*]:pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100';
 
-        const primaryBtn = document.createElement('button');
-        primaryBtn.type = 'button';
-        primaryBtn.className = btnBaseCls;
-        primaryBtn.setAttribute('data-fy1-cid', item.cid);
-        if (item.isRunning) {
-          primaryBtn.setAttribute('data-fy1-act', 'stop');
-          primaryBtn.setAttribute('data-stop', '1');
-          primaryBtn.setAttribute('aria-label', '停止会话');
-          primaryBtn.title = '停止会话';
-          primaryBtn.innerHTML = nativeIconSvg('stop_circle', 16);
-        } else {
-          primaryBtn.setAttribute('data-fy1-act', 'archive');
-          primaryBtn.setAttribute('aria-label', '归档会话');
-          primaryBtn.title = '归档会话';
-          primaryBtn.innerHTML = nativeIconSvg('archive', 16);
+        if (!item.isRunning) {
+          const archiveBtn = document.createElement('button');
+          archiveBtn.type = 'button';
+          archiveBtn.className = btnBaseCls;
+          archiveBtn.setAttribute('data-fy1-cid', item.cid);
+          archiveBtn.setAttribute('data-fy1-act', 'archive');
+          archiveBtn.setAttribute('aria-label', '归档会话');
+          archiveBtn.title = '归档会话';
+          archiveBtn.innerHTML = nativeIconSvg('archive', 16);
+          hoverActions.appendChild(archiveBtn);
         }
-        hoverActions.appendChild(primaryBtn);
 
         const pinBtn = document.createElement('button');
         pinBtn.type = 'button';
@@ -3539,8 +4080,307 @@
     }
   }
 
+  function resolveProjectIdFromContainer(container) {
+    const dropId = container?.parentElement?.getAttribute?.('data-sidebar-section-drop-id') || '';
+    if (dropId && dropId !== 'pinned' && dropId !== 'main-section-header') {
+      return canonicalizeProjectKey(dropId);
+    }
+    const newChatLink = container?.querySelector?.('[data-testid="project-header-actions"] a[href]');
+    if (newChatLink) {
+      const href = newChatLink.getAttribute('href') || '';
+      const m = href.match(/[?&]project=([^&#]+)/);
+      if (m) return canonicalizeProjectKey(decodeURIComponent(m[1]));
+    }
+    try {
+      for (let f = fiberOf(container), d = 0; f && d < 12; f = f.return, d++) {
+        const p = f.memoizedProps;
+        if (p?.projectId) return canonicalizeProjectKey(p.projectId);
+        if (p?.brandedProjectId) return canonicalizeProjectKey(p.brandedProjectId);
+      }
+    } catch {}
+    return '';
+  }
+
+  function clearProjectHeaderUi(container) {
+    if (!container) return;
+    for (const el of container.querySelectorAll(`.${PROJ_ACTIONS_CLASS},.${PROJ_MUTED_BADGE_CLASS}`)) {
+      removeOwnEl(el);
+    }
+    container.removeAttribute('data-fy1-proj-sig');
+    container.removeAttribute('data-fy1-proj-slots');
+    container.style.removeProperty('--fy1-proj-hover-right');
+    container.style.removeProperty('--fy1-proj-pr');
+  }
+
+  function buildProjBtn({ act, projectId, projectName, iconName, label, muted = false, compact = false }) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `${PROJ_BTN_CLASS} agy-button ${compact ? 'agy-button-icon-sm h-5 w-5' : 'agy-button-icon h-6 w-6'} inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 bg-transparent text-muted-foreground hover:text-foreground hover:bg-sidebar-secondary focus-visible:text-foreground focus-visible:bg-sidebar-secondary shrink-0 rounded-md`;
+    btn.setAttribute('data-fy1-proj-act', act);
+    btn.setAttribute('data-fy1-proj-id', projectId);
+    btn.setAttribute('data-fy1-proj-name', projectName);
+    if (muted) btn.setAttribute('data-muted', '1');
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = nativeIconSvg(iconName, compact ? 15 : 16);
+    return btn;
+  }
+
+  function syncProjectMutedBadge(parent, { muted, projectId, projectName }) {
+    if (!parent) return;
+    let badge = parent.querySelector(`:scope > .${PROJ_MUTED_BADGE_CLASS}`);
+    if (!muted) {
+      if (badge) removeOwnEl(badge);
+      return;
+    }
+    const label = `已开启「${projectName || '未分组会话'}」未读免打扰 · 点击恢复`;
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = PROJ_MUTED_BADGE_CLASS;
+      badge.setAttribute('role', 'button');
+      badge.setAttribute('tabindex', '0');
+      badge.setAttribute('data-fy1-proj-act', 'unmute');
+      badge.innerHTML = nativeIconSvg('visibility_off', 14);
+      parent.appendChild(badge);
+    }
+    if (badge.getAttribute('data-fy1-proj-id') !== projectId) badge.setAttribute('data-fy1-proj-id', projectId);
+    if (badge.getAttribute('data-fy1-proj-name') !== projectName) badge.setAttribute('data-fy1-proj-name', projectName);
+    if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
+    if (badge.title !== label) badge.title = label;
+  }
+
+  function syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact = false }) {
+    const wantRead = unreadCount > 0;
+    const readLabel = `标为已读 (${unreadCount} 条未读)`;
+    const muteLabel = muted
+      ? `恢复「${projectName || '未分组会话'}」未读提醒`
+      : `关闭「${projectName || '未分组会话'}」未读提醒（免打扰）`;
+
+    let readBtn = strip.querySelector(`:scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="read"]`);
+    let muteBtn = strip.querySelector(`:scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="mute"], :scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="unmute"]`);
+
+    if (wantRead) {
+      if (!readBtn) {
+        readBtn = buildProjBtn({ act: 'read', projectId, projectName, iconName: 'mark_chat_read', label: readLabel, compact });
+        strip.insertBefore(readBtn, muteBtn || null);
+      } else {
+        if (readBtn.getAttribute('data-fy1-proj-id') !== projectId) readBtn.setAttribute('data-fy1-proj-id', projectId);
+        if (readBtn.getAttribute('data-fy1-proj-name') !== projectName) readBtn.setAttribute('data-fy1-proj-name', projectName);
+        if (readBtn.getAttribute('aria-label') !== readLabel) readBtn.setAttribute('aria-label', readLabel);
+        if (readBtn.title !== readLabel) readBtn.title = readLabel;
+      }
+    } else if (readBtn) {
+      removeOwnEl(readBtn);
+    }
+
+    const nextAct = muted ? 'unmute' : 'mute';
+    const nextIcon = muted ? 'visibility' : 'visibility_off';
+    if (!muteBtn) {
+      muteBtn = buildProjBtn({ act: nextAct, projectId, projectName, iconName: nextIcon, label: muteLabel, muted, compact });
+      strip.appendChild(muteBtn);
+    } else {
+      if (muteBtn.getAttribute('data-fy1-proj-act') !== nextAct) {
+        muteBtn.setAttribute('data-fy1-proj-act', nextAct);
+        muteBtn.innerHTML = nativeIconSvg(nextIcon, compact ? 15 : 16);
+      }
+      if (muteBtn.getAttribute('data-fy1-proj-id') !== projectId) muteBtn.setAttribute('data-fy1-proj-id', projectId);
+      if (muteBtn.getAttribute('data-fy1-proj-name') !== projectName) muteBtn.setAttribute('data-fy1-proj-name', projectName);
+      if (muted) muteBtn.setAttribute('data-muted', '1');
+      else muteBtn.removeAttribute('data-muted');
+      if (muteBtn.getAttribute('aria-label') !== muteLabel) muteBtn.setAttribute('aria-label', muteLabel);
+      if (muteBtn.title !== muteLabel) muteBtn.title = muteLabel;
+    }
+  }
+
+  function isActionStripIntact(strip, { unreadCount, muted }) {
+    if (!strip || !strip.isConnected) return false;
+    const readBtn = strip.querySelector(`:scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="read"]`);
+    if (unreadCount > 0 ? !readBtn : Boolean(readBtn)) return false;
+    const expectedMuteAct = muted ? 'unmute' : 'mute';
+    const muteBtn = strip.querySelector(`:scope > .${PROJ_BTN_CLASS}[data-fy1-proj-act="${expectedMuteAct}"]`);
+    return Boolean(muteBtn);
+  }
+
+  function renderProjectHeaders(st) {
+    if (disposed || !hasDom()) return;
+    const nav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
+    if (!nav) return;
+
+    const regularContainers = [...nav.querySelectorAll('[data-testid="project-header-container"]')];
+    const standaloneHeaders = [...nav.querySelectorAll('[data-testid="section-header"][data-section-id="standalone"],[data-sidebar-section-drop-id="standalone"] > [data-testid="section-header"]')];
+    const uniqueStandalone = [...new Set(standaloneHeaders)];
+
+    if (!state.enabled) {
+      for (const c of regularContainers) clearProjectHeaderUi(c);
+      for (const sh of uniqueStandalone) clearProjectHeaderUi(sh);
+      return;
+    }
+
+    const summaries = st?.trajectorySummaries?.summaries;
+    if (!summaries) return;
+    const projects = st.sidebarProjects?.projects || [];
+    const activeId = currentConversationId();
+    const projectNameById = {};
+    for (const p of projects) {
+      if (p?.id) projectNameById[String(p.id)] = String(p.name || '');
+    }
+
+    // Precompute per-project unread counts once in O(N)
+    const activeRootIds = collectActiveRootIds(summaries);
+    const unreadByProject = new Map();
+    for (const [cid, s] of Object.entries(summaries)) {
+      if (!cid || !s) continue;
+      if (!isTopLevelVisibleSummary(s)) continue;
+      if (s.annotations?.archived || s.killed) continue;
+      if (isConversationRunningOrWaiting(s, cid, activeRootIds)) continue;
+      const override = resolveReadOverride(optimisticReadAt, cid);
+      const modMs = tsToMs(s.lastModifiedTime);
+      const viewMs = Math.max(tsToMs(s.annotations?.lastUserViewTime), override.tsMs);
+      const markedUnread = Boolean(s.annotations?.markedAsUnread) && !override.clearManual;
+      const isCurrent = Boolean(activeId && cid === activeId);
+      if (markedUnread || (!isCurrent && modMs > 0 && modMs > viewMs)) {
+        const pid = normalizeProjectId(s).toLowerCase();
+        unreadByProject.set(pid, (unreadByProject.get(pid) || 0) + 1);
+      }
+    }
+
+    // 1. Regular project headers
+    for (const container of regularContainers) {
+      const projectId = resolveProjectIdFromContainer(container);
+      if (!projectId) {
+        clearProjectHeaderUi(container);
+        continue;
+      }
+      const headerBtn = container.querySelector('[data-testid="project-header"]');
+      const titleRow = headerBtn?.querySelector('span.truncate')?.parentElement || null;
+      const nativeActions = container.querySelector('[data-testid="project-header-actions"]');
+      const nativeBtnCount = nativeActions ? nativeActions.querySelectorAll('button, a').length : 0;
+      const projectName = projectNameById[projectId] || headerBtn?.getAttribute('data-project-label') || '';
+      const unreadCount = unreadByProject.get(projectId.toLowerCase()) || 0;
+      const muted = isProjectMuted(projectId, projectName, state.projectUnread);
+      const slots = unreadCount > 0 ? 2 : 1;
+      const hoverRightPx = nativeBtnCount > 0 ? (4 + nativeBtnCount * 24 + nativeBtnCount * 4) : 4;
+      const hoverPrPx = hoverRightPx + slots * 24 + (slots - 1) * 4 + 8;
+
+      const sig = `${projectId}|${projectName}|${muted ? 1 : 0}|${unreadCount}|${nativeBtnCount}`;
+      const existingStrip = container.querySelector(`:scope > .${PROJ_ACTIONS_CLASS}`);
+      const existingBadge = titleRow?.querySelector(`:scope > .${PROJ_MUTED_BADGE_CLASS}`) || null;
+      const domIntact = Boolean(
+        isActionStripIntact(existingStrip, { unreadCount, muted }) &&
+        (muted ? Boolean(existingBadge && existingBadge.isConnected) : !existingBadge),
+      );
+      if (container.getAttribute('data-fy1-proj-sig') === sig && domIntact) continue;
+
+      container.setAttribute('data-fy1-proj-sig', sig);
+      container.setAttribute('data-fy1-proj-slots', String(slots));
+      container.style.setProperty('--fy1-proj-hover-right', `${hoverRightPx}px`);
+      container.style.setProperty('--fy1-proj-pr', `${hoverPrPx}px`);
+
+      if (titleRow) {
+        syncProjectMutedBadge(titleRow, { muted, projectId, projectName });
+      }
+      let strip = existingStrip;
+      if (!strip) {
+        strip = document.createElement('div');
+        strip.className = PROJ_ACTIONS_CLASS;
+        container.appendChild(strip);
+      }
+      syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact: false });
+    }
+
+    // 2. Standalone (outside-of-project) section header
+    for (const sh of uniqueStandalone) {
+      const inner = sh.querySelector('[class*="group/section-header"]') || sh.firstElementChild;
+      if (!inner) continue;
+      const h2 = inner.querySelector('h2');
+      const projectId = STANDALONE_PROJECT_ID;
+      const projectName = '未分组会话';
+      const unreadCount = unreadByProject.get(projectId) || 0;
+      const muted = isProjectMuted(projectId, projectName, state.projectUnread);
+
+      const sig = `standalone|${muted ? 1 : 0}|${unreadCount}`;
+      const rightHost = [...inner.children].find(
+        ch => ch !== h2 && ch.tagName === 'DIV' && !ch.classList?.contains?.(PROJ_ACTIONS_CLASS),
+      ) || null;
+      const mountParent = rightHost || inner;
+      const existingStrip = mountParent.querySelector(`:scope > .${PROJ_ACTIONS_CLASS}[data-fy1-standalone="1"]`);
+      const existingBadge = h2?.querySelector(`:scope > .${PROJ_MUTED_BADGE_CLASS}`) || null;
+      const domIntact = Boolean(
+        isActionStripIntact(existingStrip, { unreadCount, muted }) &&
+        (muted ? Boolean(existingBadge && existingBadge.isConnected) : !existingBadge),
+      );
+      if (sh.getAttribute('data-fy1-proj-sig') === sig && domIntact) continue;
+
+      sh.setAttribute('data-fy1-proj-sig', sig);
+      if (h2) {
+        syncProjectMutedBadge(h2, { muted, projectId, projectName });
+      }
+      let strip = existingStrip;
+      if (!strip) {
+        strip = document.createElement('div');
+        strip.className = PROJ_ACTIONS_CLASS;
+        strip.setAttribute('data-fy1-standalone', '1');
+        if (rightHost) {
+          rightHost.insertBefore(strip, rightHost.firstChild);
+        } else {
+          inner.appendChild(strip);
+        }
+      }
+      syncProjectActionStrip(strip, { projectId, projectName, unreadCount, muted, compact: true });
+    }
+  }
+
+  function renderMutedDots(st) {
+    if (disposed || !hasDom()) return;
+    const nav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
+    if (!nav) return;
+    const rows = nav.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+    const puCfg = state.projectUnread || {};
+    const hideDotActive = Boolean(
+      state.enabled &&
+      puCfg.muteMode === 'hide_dot' &&
+      Array.isArray(puCfg.mutedProjects) &&
+      puCfg.mutedProjects.length > 0,
+    );
+    if (!hideDotActive) {
+      for (const row of rows) {
+        if (row.hasAttribute(MUTED_DOT_ATTR)) row.removeAttribute(MUTED_DOT_ATTR);
+      }
+      return;
+    }
+    const summaries = st?.trajectorySummaries?.summaries || {};
+    const projects = st?.sidebarProjects?.projects || [];
+    const projectNameById = {};
+    for (const p of projects) {
+      if (p?.id) projectNameById[String(p.id)] = String(p.name || '');
+    }
+    const respectManual = puCfg.respectManualUnread !== false;
+    for (const row of rows) {
+      const cid = row.getAttribute('data-cascade-id') || '';
+      const s = cid ? summaries[cid] : null;
+      if (!s) {
+        if (row.hasAttribute(MUTED_DOT_ATTR)) row.removeAttribute(MUTED_DOT_ATTR);
+        continue;
+      }
+      const pid = normalizeProjectId(s);
+      const pname = projectNameById[pid] || '';
+      const override = resolveReadOverride(optimisticReadAt, cid);
+      const markedUnread = Boolean(s.annotations?.markedAsUnread) && !override.clearManual;
+      const shouldHide = isProjectMuted(pid, pname, puCfg) && !(respectManual && markedUnread);
+      if (shouldHide) {
+        if (row.getAttribute(MUTED_DOT_ATTR) !== '1') row.setAttribute(MUTED_DOT_ATTR, '1');
+      } else if (row.hasAttribute(MUTED_DOT_ATTR)) {
+        row.removeAttribute(MUTED_DOT_ATTR);
+      }
+    }
+  }
+
   function renderAll() {
     if (disposed || !hasDom()) return;
+    const st = getStore()?.getState?.() || null;
+    if (st?.trajectorySummaries?.summaries) {
+      reconcileOptimisticRead(st.trajectorySummaries.summaries);
+    }
     const active = state.enabled && state.mode !== 'emoji_only';
     const targets = findRowTargets();
 
@@ -3622,6 +4462,8 @@
     renderHoverCards();
     renderPaletteItems();
     renderInbox();
+    renderProjectHeaders(st);
+    renderMutedDots(st);
     if (unifiedScrollEl) syncScrollbarNoneClasses(unifiedScrollEl);
     scheduleUnifiedScrollbarSync(false);
   }
@@ -3643,7 +4485,10 @@
           if (disposed || storeTimer) return;
           storeTimer = setTimeout(() => {
             storeTimer = null;
-            if (!disposed) scheduleRender();
+            if (!disposed) {
+              scheduleRender();
+              scheduleAutoMute();
+            }
           }, 80);
         });
       } catch {}
@@ -3802,6 +4647,17 @@
     if (observer) return;
     const root = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document.body;
     if (!root) return;
+    const isOwnSidebarNode = n => Boolean(
+      n?.nodeType === 1 && (
+        n.classList?.contains?.(ICON_CLASS) ||
+        n.classList?.contains?.(ATT_CLASS) ||
+        n.classList?.contains?.(MENU_CLASS) ||
+        n.classList?.contains?.(PROJ_ACTIONS_CLASS) ||
+        n.classList?.contains?.(PROJ_BTN_CLASS) ||
+        n.classList?.contains?.(PROJ_MUTED_BADGE_CLASS) ||
+        n.hasAttribute?.(INBOX_HOST_ATTR)
+      ),
+    );
     observer = new MutationObserver(mutations => {
       for (const m of mutations) {
         const tgt = m.target;
@@ -3809,8 +4665,17 @@
           tgt?.classList?.contains?.(ICON_CLASS) ||
           tgt?.classList?.contains?.(ATT_CLASS) ||
           tgt?.classList?.contains?.(MENU_CLASS) ||
-          tgt?.closest?.(`[${INBOX_HOST_ATTR}]`) ||
+          tgt?.closest?.(`.${PROJ_BTN_CLASS},.${PROJ_MUTED_BADGE_CLASS},[${INBOX_HOST_ATTR}]`) ||
           tgt?.parentElement?.closest?.(`[${INBOX_HOST_ATTR}]`)
+        ) continue;
+        if (m.type !== 'childList' && tgt?.closest?.(`.${PROJ_ACTIONS_CLASS}`)) {
+          continue;
+        }
+        if (
+          m.type === 'childList' &&
+          (m.addedNodes.length > 0 || m.removedNodes.length > 0) &&
+          [...m.addedNodes].every(isOwnSidebarNode) &&
+          [...m.removedNodes].every(n => n?.nodeType === 1 && n.getAttribute?.('data-fy1-removing') === '1')
         ) continue;
         scheduleRender();
         break;
@@ -3821,8 +4686,25 @@
 
   function syncOverlay(nextState) {
     if (nextState && typeof nextState === 'object') {
+      const prevPu = state.projectUnread || { mutedProjects: [], muteMode: 'auto_read', respectManualUnread: true };
+      const nextPu = nextState.projectUnread && typeof nextState.projectUnread === 'object'
+        ? {
+            mutedProjects: Array.isArray(nextState.projectUnread.mutedProjects) ? nextState.projectUnread.mutedProjects : [],
+            muteMode: nextState.projectUnread.muteMode === 'hide_dot' ? 'hide_dot' : 'auto_read',
+            respectManualUnread: nextState.projectUnread.respectManualUnread !== false,
+          }
+        : { mutedProjects: [], muteMode: 'auto_read', respectManualUnread: true };
+      const nextEnabled = nextState.enabled !== false;
+      const puChanged =
+        nextEnabled !== state.enabled ||
+        nextPu.muteMode !== prevPu.muteMode ||
+        nextPu.respectManualUnread !== prevPu.respectManualUnread ||
+        nextPu.mutedProjects.join('|') !== (prevPu.mutedProjects || []).join('|');
+      if (puChanged || !nextEnabled || nextPu.muteMode === 'hide_dot' || !nextPu.mutedProjects.length) {
+        invalidateAutoMute();
+      }
       state = {
-        enabled: nextState.enabled !== false,
+        enabled: nextEnabled,
         mode: nextState.mode || 'svg_overlay',
         attentionEnabled: nextState.attentionEnabled !== false,
         sidebarInbox: {
@@ -3832,6 +4714,7 @@
           ignoredProjects: Array.isArray(nextState.sidebarInbox?.ignoredProjects) ? nextState.sidebarInbox.ignoredProjects : [],
           maxHeightPx: Number(nextState.sidebarInbox?.maxHeightPx || 220),
         },
+        projectUnread: nextPu,
         iconMap: nextState.iconMap || {},
         emojiSpecs: nextState.emojiSpecs || {},
       };
@@ -3840,6 +4723,9 @@
       startObserver();
       ensureStoreSubscription();
       renderAll();
+      if (state.enabled && state.projectUnread?.muteMode !== 'hide_dot' && state.projectUnread?.mutedProjects?.length) {
+        scheduleAutoMute();
+      }
     }
     return {
       rendered: hasDom() ? findRowTargets().length : 0,
@@ -3898,6 +4784,173 @@
     return true;
   }
 
+  function buildProjectDirectory(st) {
+    const summaries = st?.trajectorySummaries?.summaries || {};
+    const rawProjects = Array.isArray(st?.sidebarProjects?.projects) ? st.sidebarProjects.projects : [];
+    const byId = new Map();
+    for (const p of rawProjects) {
+      if (!p?.id) continue;
+      const pid = canonicalizeProjectKey(p.id);
+      if (!pid) continue;
+      byId.set(pid.toLowerCase(), {
+        projectId: pid,
+        name: pid === STANDALONE_PROJECT_ID ? (String(p.name || '').trim() || 'Outside of Project') : String(p.name || '').trim(),
+      });
+    }
+    if (!byId.has(STANDALONE_PROJECT_ID)) {
+      byId.set(STANDALONE_PROJECT_ID, { projectId: STANDALONE_PROJECT_ID, name: 'Outside of Project' });
+    }
+    for (const s of Object.values(summaries)) {
+      if (!s || !isTopLevelVisibleSummary(s) || s.annotations?.archived || s.killed) continue;
+      const pid = normalizeProjectId(s);
+      if (!byId.has(pid.toLowerCase())) {
+        byId.set(pid.toLowerCase(), { projectId: pid, name: pid === STANDALONE_PROJECT_ID ? 'Outside of Project' : '' });
+      }
+    }
+    return [...byId.values()];
+  }
+
+  function listProjectUnread(configOverride = null) {
+    const st = getStore()?.getState?.();
+    const summaries = st?.trajectorySummaries?.summaries;
+    if (!summaries || typeof summaries !== 'object') {
+      return { ok: false, reason: 'store_unavailable' };
+    }
+    reconcileOptimisticRead(summaries);
+    const activeId = currentConversationId();
+    const dir = buildProjectDirectory(st);
+    const activeRootIds = collectActiveRootIds(summaries);
+    const effEnabled = configOverride && typeof configOverride.enabled === 'boolean'
+      ? configOverride.enabled
+      : state.enabled;
+    const effInbox = configOverride?.sidebarInbox && typeof configOverride.sidebarInbox === 'object'
+      ? configOverride.sidebarInbox
+      : state.sidebarInbox;
+    const effProjectUnread = configOverride?.projectUnread && typeof configOverride.projectUnread === 'object'
+      ? {
+          mutedProjects: Array.isArray(configOverride.projectUnread.mutedProjects) ? configOverride.projectUnread.mutedProjects : [],
+          muteMode: configOverride.projectUnread.muteMode === 'hide_dot' ? 'hide_dot' : 'auto_read',
+          respectManualUnread: configOverride.projectUnread.respectManualUnread !== false,
+        }
+      : state.projectUnread;
+    const ignoredSet = new Set(
+      (Array.isArray(effInbox?.ignoredProjects) ? effInbox.ignoredProjects : [])
+        .map(x => canonicalizeProjectKey(x).toLowerCase())
+        .filter(Boolean),
+    );
+    const totals = new Map();
+    for (const s of Object.values(summaries)) {
+      if (!s || !isTopLevelVisibleSummary(s) || s.annotations?.archived || s.killed) continue;
+      const pid = normalizeProjectId(s).toLowerCase();
+      totals.set(pid, (totals.get(pid) || 0) + 1);
+    }
+
+    const projects = dir.map(p => {
+      const entries = collectProjectUnreadEntries({
+        summaries,
+        projects: st.sidebarProjects?.projects || [],
+        projectId: p.projectId,
+        activeId,
+        readOverrides: optimisticReadAt,
+        includeManualUnread: true,
+      });
+      const manualUnreadCount = entries.filter(e => e.markedUnread).length;
+      const canonPidLower = p.projectId.toLowerCase();
+      const canonNameLower = canonicalizeProjectKey(p.name).toLowerCase();
+      return {
+        projectId: p.projectId,
+        name: p.name,
+        totalCount: totals.get(canonPidLower) || 0,
+        unreadCount: entries.length,
+        manualUnreadCount,
+        muted: isProjectMuted(p.projectId, p.name, effProjectUnread),
+        ignoredInInbox: Boolean(
+          (canonPidLower && ignoredSet.has(canonPidLower)) ||
+          (canonNameLower && ignoredSet.has(canonNameLower)),
+        ),
+      };
+    });
+
+    return {
+      ok: true,
+      enabled: effEnabled,
+      muteMode: effProjectUnread?.muteMode || 'auto_read',
+      respectManualUnread: effProjectUnread?.respectManualUnread !== false,
+      activeRootCount: activeRootIds.size,
+      projects,
+    };
+  }
+
+  async function markProjectRead(projectRef) {
+    const rawRef = String(projectRef ?? '').trim();
+    if (!rawRef) return { ok: false, reason: 'project_not_found', projectRef: rawRef };
+    const st = getStore()?.getState?.();
+    const summaries = st?.trajectorySummaries?.summaries;
+    if (!summaries || typeof summaries !== 'object') {
+      return { ok: false, reason: 'store_unavailable' };
+    }
+    const svc = getService();
+    if (!svc) return { ok: false, reason: 'service_unavailable' };
+
+    const dir = buildProjectDirectory(st);
+    const canonRef = canonicalizeProjectKey(rawRef);
+    const refLower = canonRef.toLowerCase();
+
+    let resolved = dir.find(p => p.projectId.toLowerCase() === refLower) || null;
+    if (!resolved) {
+      const byName = dir.filter(p => p.name && canonicalizeProjectKey(p.name).toLowerCase() === refLower);
+      if (byName.length > 1) {
+        return {
+          ok: false,
+          reason: 'ambiguous_project_name',
+          projectRef: rawRef,
+          matches: byName.map(m => ({ projectId: m.projectId, name: m.name })),
+        };
+      }
+      if (byName.length === 1) resolved = byName[0];
+    }
+    if (!resolved) {
+      return { ok: false, reason: 'project_not_found', projectRef: rawRef };
+    }
+
+    reconcileOptimisticRead(summaries);
+    const entries = collectProjectUnreadEntries({
+      summaries,
+      projects: st.sidebarProjects?.projects || [],
+      projectId: resolved.projectId,
+      activeId: currentConversationId(),
+      readOverrides: optimisticReadAt,
+      includeManualUnread: true,
+    });
+    if (!entries.length) {
+      return {
+        ok: true,
+        projectId: resolved.projectId,
+        projectName: resolved.name,
+        markedCount: 0,
+        conversationIds: [],
+      };
+    }
+
+    const ok = await markConversationsRead(entries, { clearManual: true });
+    if (!ok) {
+      return {
+        ok: false,
+        reason: 'write_failed',
+        projectId: resolved.projectId,
+        projectName: resolved.name,
+        attemptedCount: entries.length,
+      };
+    }
+    return {
+      ok: true,
+      projectId: resolved.projectId,
+      projectName: resolved.name,
+      markedCount: entries.length,
+      conversationIds: entries.map(e => e.cid),
+    };
+  }
+
   if (hasDom()) {
     window.addEventListener('pointerdown', onWindowPointerCapture, true);
     window.addEventListener('mousedown', onWindowPointerCapture, true);
@@ -3920,6 +4973,7 @@
     storeTimer = null;
     clearTimeout(markAllTimer);
     markAllTimer = null;
+    invalidateAutoMute();
     if (storeUnsub) { try { storeUnsub(); } catch {} storeUnsub = null; }
     if (routerUnsub) { try { routerUnsub(); } catch {} routerUnsub = null; }
     if (hasDom()) {
@@ -3969,6 +5023,15 @@
       for (const el of document.querySelectorAll('[data-fy1-hc-native-title="1"]')) {
         el.removeAttribute('data-fy1-hc-native-title');
       }
+      for (const el of document.querySelectorAll('[data-testid="project-header-container"],[data-testid="section-header"]')) {
+        clearProjectHeaderUi(el);
+      }
+      for (const el of document.querySelectorAll(`.${PROJ_ACTIONS_CLASS},.${PROJ_MUTED_BADGE_CLASS}`)) {
+        removeOwnEl(el);
+      }
+      for (const el of document.querySelectorAll(`[${MUTED_DOT_ATTR}]`)) {
+        el.removeAttribute(MUTED_DOT_ATTR);
+      }
       for (const el of document.querySelectorAll(`.${ATT_CLASS}`)) el.remove();
       for (const el of document.querySelectorAll(`.${ICON_CLASS}`)) el.remove();
       for (const el of document.querySelectorAll(`[${MASK_ATTR}]`)) {
@@ -3979,6 +5042,10 @@
     }
     measureCache.clear();
     optimisticReadAt.clear();
+    autoMutedVersion.clear();
+    inFlightAutoMute.clear();
+    autoMuteCooldown.clear();
+    lastSeenMarkedUnread.clear();
   }
 
   globalThis.__fy1AgyRetitleBridge = {
@@ -3989,6 +5056,17 @@
     getConversationSummary,
     applyTitle,
     computeInboxData,
+    canonicalizeProjectKey,
+    collectActiveRootIds,
+    isConversationRunningOrWaiting,
+    isProjectMuted,
+    collectProjectUnreadEntries,
+    computeAutoMuteTargets,
+    reconcileOptimisticRead,
+    listProjectUnread,
+    markProjectRead,
+    runAutoMutePass,
+    renderProjectHeaders,
     dispose,
   };
 })();

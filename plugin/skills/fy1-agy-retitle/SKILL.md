@@ -30,6 +30,7 @@ metadata:
 - **三态状态前缀与侧边栏一键切换（`✅ 已完成` / `❓ 待确认` / `⏳ 未完`）**：
   - 侧边栏直接点击状态胶囊：左键将 `待确认`/`未完` 一键标为完成 `✓`（或将 `✓` 反向标为 `待确认`）；右键弹出三态选择器
   - 侧边栏顶部「待处理」置顶分组：自动汇总跨项目 `待确认`、`未完` 与原生未读 `待查看` 会话，支持 `全部 / 待确认 / 未完 / 待查看` 筛选、左键胶囊一键标完成/标已读、右键忽略/恢复指定项目未读；配置命令：`node "<入口>" configure --sidebar-inbox on|off --include-unread on|off --inbox-sort attention_first|recent|status_group --ignore-unread-project <项目名>`
+  - **单项目未读管理与免打扰**：在侧边栏各项目标题行（含未分组会话）悬停即可一键将该项目的未读会话全部标为已读（同步清零原生蓝点、搜索 `Only Unread`、顶部收件箱与任务栏未读数），或开关该项目未读免打扰（支持 `auto_read` 自动静默已读与 `hide_dot` 仅隐藏蓝点两种模式，默认尊重手动「标为未读」且跳过运行中/待确认会话）；命令行：`node "<入口>" unread [--list] [--read-project <项目ID或名称>]`、`node "<入口>" configure --mute-project-unread <项目ID或名称> --unmute-project-unread <项目ID或名称> --project-unread-mode auto_read|hide_dot --respect-manual-unread on|off`
   - 扫描历史最后一条回复：`node "<入口>" attention --apply --limit 500 --concurrency 4`
   - 零 Token 为已完成旧会话补齐 `✅` 前缀：`node "<入口>" attention --backfill-done`
   - 手动标记完成 / 设置状态 / 清除全部：`node "<入口>" attention --done <会话ID>`、`attention --set <会话ID> <done|awaiting_confirmation|incomplete|none>`、`attention --clear-all [--strip]`

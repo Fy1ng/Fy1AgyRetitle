@@ -38,6 +38,11 @@ export const DEFAULT_CONFIG = Object.freeze({
     ignoredProjects: [],
     maxHeightPx: 220,
   },
+  projectUnread: {
+    mutedProjects: [],
+    muteMode: 'auto_read', // 'auto_read' | 'hide_dot'
+    respectManualUnread: true,
+  },
   earlyNaming: true,
   projects: {
     ignorePaths: [],
@@ -102,6 +107,20 @@ export function validateConfig(cfg) {
   }
   if (!Number.isInteger(cfg.sidebarInbox?.maxHeightPx) || cfg.sidebarInbox.maxHeightPx < 80 || cfg.sidebarInbox.maxHeightPx > 800) {
     throw new Error('config.sidebarInbox.maxHeightPx must be an integer between 80 and 800');
+  }
+  if (!Array.isArray(cfg.projectUnread?.mutedProjects)) {
+    throw new Error('config.projectUnread.mutedProjects must be an array');
+  }
+  for (const entry of cfg.projectUnread.mutedProjects) {
+    if (typeof entry !== 'string' || !entry.trim()) {
+      throw new Error('config.projectUnread.mutedProjects entries must be non-empty strings');
+    }
+  }
+  if (!['auto_read', 'hide_dot'].includes(cfg.projectUnread?.muteMode)) {
+    throw new Error(`Unsupported projectUnread.muteMode: ${cfg.projectUnread?.muteMode}`);
+  }
+  if (typeof cfg.projectUnread?.respectManualUnread !== 'boolean') {
+    throw new Error('config.projectUnread.respectManualUnread must be boolean');
   }
   if (typeof cfg.earlyNaming !== 'boolean') {
     throw new Error('config.earlyNaming must be boolean');
@@ -189,6 +208,70 @@ export function getProjectRule(config, cwd = '', projectHint = '') {
     }
   }
   return null;
+}
+
+export const STANDALONE_PROJECT_ID = 'outside-of-project';
+
+const STANDALONE_PROJECT_ALIASES = new Set([
+  'outside-of-project',
+  'outside of project',
+  'standalone',
+  '未分组会话',
+  'not in project',
+  '未关联项目',
+]);
+
+export function normalizeProjectIdentifier(value) {
+  const trimmed = String(value ?? '').trim();
+  if (!trimmed) return '';
+  if (STANDALONE_PROJECT_ALIASES.has(trimmed.toLowerCase())) {
+    return STANDALONE_PROJECT_ID;
+  }
+  return trimmed;
+}
+
+export function updateProjectMuteList(currentList, { projectId = '', projectName = '', muted = true } = {}) {
+  const cur = Array.isArray(currentList) ? currentList : [];
+  const canonId = normalizeProjectIdentifier(projectId);
+  const canonName = normalizeProjectIdentifier(projectName);
+  const target = canonId || canonName;
+  if (!target) return [...cur];
+
+  const matchKeys = new Set();
+  if (canonId) matchKeys.add(canonId.toLowerCase());
+  if (canonName) matchKeys.add(canonName.toLowerCase());
+
+  const filtered = cur.filter(item => {
+    const canonItem = normalizeProjectIdentifier(item);
+    return canonItem && !matchKeys.has(canonItem.toLowerCase());
+  });
+  return muted ? [...filtered, target] : filtered;
+}
+
+export function resolveProjectRefFromDirectory(rawRef, projectEntries = []) {
+  const canon = normalizeProjectIdentifier(rawRef);
+  if (!canon) return { projectId: '', projectName: '' };
+  const lower = canon.toLowerCase();
+  const list = Array.isArray(projectEntries) ? projectEntries : [];
+  const byId = list.find(p => normalizeProjectIdentifier(p?.projectId || p?.id || '').toLowerCase() === lower);
+  if (byId) {
+    return {
+      projectId: normalizeProjectIdentifier(byId.projectId || byId.id || ''),
+      projectName: String(byId.name || '').trim(),
+    };
+  }
+  const byName = list.filter(p => p?.name && normalizeProjectIdentifier(p.name).toLowerCase() === lower);
+  if (byName.length > 1) {
+    const ids = byName.map(p => `${p.name} (${p.projectId || p.id})`).join(', ');
+    throw new Error(`Ambiguous project name "${rawRef}"; please pass exact projectId. Matches: ${ids}`);
+  }
+  if (byName.length === 1) {
+    return {
+      projectId: normalizeProjectIdentifier(byName[0].projectId || byName[0].id || ''),
+      projectName: String(byName[0].name || '').trim(),
+    };
+  }
+  return { projectId: canon, projectName: '' };
 }
 
 export function redactConfig(config) {

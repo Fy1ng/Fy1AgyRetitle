@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { setConversationAttention } from '../../lib/attention.mjs';
 import { scanHistoricalCandidates } from '../../lib/batch.mjs';
 import { createCdpBridge } from '../../lib/cdp.mjs';
-import { loadConfig, saveConfigPatch } from '../../lib/config.mjs';
+import { loadConfig, saveConfigPatch, updateProjectMuteList } from '../../lib/config.mjs';
 import { processConversation } from '../../lib/engine.mjs';
 import { loadIconRegistry, resolveIconSpec } from '../../lib/icons.mjs';
 import { readIconMap, recordAudit } from '../../lib/ledger.mjs';
@@ -17,7 +17,7 @@ import { AntigravityStorage } from '../../lib/storage.mjs';
 const PLUGIN_ROOT = pluginRootDir(new URL('../../lib/paths.mjs', import.meta.url).href);
 const VERSION = process.env.FY1_AGY_RETITLE_VERSION || '0.4.0';
 
-function buildOverlayPayload(dataDir, registry) {
+export function buildOverlayPayload(dataDir, registry) {
   const config = loadConfig(dataDir);
   const rawMap = readIconMap(dataDir);
   const resolvedMap = {};
@@ -70,9 +70,30 @@ function buildOverlayPayload(dataDir, registry) {
       ignoredProjects: Array.isArray(config.sidebarInbox?.ignoredProjects) ? config.sidebarInbox.ignoredProjects : [],
       maxHeightPx: config.sidebarInbox?.maxHeightPx || 220,
     },
+    projectUnread: {
+      mutedProjects: Array.isArray(config.projectUnread?.mutedProjects) ? config.projectUnread.mutedProjects : [],
+      muteMode: config.projectUnread?.muteMode === 'hide_dot' ? 'hide_dot' : 'auto_read',
+      respectManualUnread: config.projectUnread?.respectManualUnread !== false,
+    },
     iconMap: resolvedMap,
     emojiSpecs,
   };
+}
+
+export function applyProjectMuteAction(dataDir, ev) {
+  if (!ev || (ev.type !== 'mute_project_unread' && ev.type !== 'unmute_project_unread')) {
+    return null;
+  }
+  const projectId = String(ev.projectId || '').trim();
+  const projectName = String(ev.projectName || ev.project || '').trim();
+  if (!projectId && !projectName) return null;
+  const config = loadConfig(dataDir);
+  const nextList = updateProjectMuteList(config.projectUnread?.mutedProjects, {
+    projectId,
+    projectName,
+    muted: ev.type === 'mute_project_unread',
+  });
+  return saveConfigPatch(dataDir, { projectUnread: { mutedProjects: nextList } });
 }
 
 export async function startSidecar() {
@@ -97,6 +118,11 @@ export async function startSidecar() {
     }
     try {
       const config = loadConfig(paths.dataDir);
+      if (ev.type === 'mute_project_unread' || ev.type === 'unmute_project_unread') {
+        const updated = applyProjectMuteAction(paths.dataDir, ev);
+        if (updated) await pushIcons();
+        return;
+      }
       if (ev.type === 'ignore_unread_project' || ev.type === 'unignore_unread_project') {
         const target = String(ev.project || '').trim();
         if (!target) return;

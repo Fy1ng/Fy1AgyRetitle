@@ -9,7 +9,14 @@ import {
 } from '../lib/attention.mjs';
 import { runBatchRetitle, scanHistoricalCandidates } from '../lib/batch.mjs';
 import { createCdpBridge, readDebugPort } from '../lib/cdp.mjs';
-import { loadConfig, redactConfig, resolveOpenAiApiKey, saveConfigPatch } from '../lib/config.mjs';
+import {
+  loadConfig,
+  redactConfig,
+  resolveOpenAiApiKey,
+  resolveProjectRefFromDirectory,
+  saveConfigPatch,
+  updateProjectMuteList,
+} from '../lib/config.mjs';
 import {
   assertValidConversationId,
   buildStatusSummary,
@@ -54,6 +61,37 @@ function parseArgs(argv) {
 
 function outJson(obj) {
   process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
+}
+
+function requireStringFlag(flags, key) {
+  const val = flags[key];
+  if (typeof val !== 'string' || !val.trim()) {
+    throw new Error(`--${key} requires a non-empty value`);
+  }
+  return val.trim();
+}
+
+function parseBoolFlag(flags, key) {
+  const raw = flags[key];
+  if (raw === true) return true;
+  const norm = String(raw ?? '').trim().toLowerCase();
+  if (['on', 'true', '1'].includes(norm)) return true;
+  if (['off', 'false', '0'].includes(norm)) return false;
+  throw new Error(`--${key} must be on|off (got: ${raw})`);
+}
+
+function buildUnreadConfigSnapshot(cfg) {
+  return {
+    enabled: cfg.enabled,
+    sidebarInbox: {
+      ignoredProjects: Array.isArray(cfg.sidebarInbox?.ignoredProjects) ? cfg.sidebarInbox.ignoredProjects : [],
+    },
+    projectUnread: {
+      mutedProjects: Array.isArray(cfg.projectUnread?.mutedProjects) ? cfg.projectUnread.mutedProjects : [],
+      muteMode: cfg.projectUnread?.muteMode === 'hide_dot' ? 'hide_dot' : 'auto_read',
+      respectManualUnread: cfg.projectUnread?.respectManualUnread !== false,
+    },
+  };
 }
 
 async function createLiveBackend(paths, { connectCdp = false } = {}) {
@@ -160,10 +198,11 @@ async function main() {
         'rename [uuid] [--apply] [--force]',
         'batch [--apply] [--limit 20] [--all] [--include-manual] [--project <id>]',
         'attention [--apply] [--limit 500] [--concurrency 4] [--skip-manual] [--project <id>] | attention --backfill-done [--dry-run] | attention --done <uuid> | attention --clear <uuid> [--strip] | attention --clear-all [--strip] | attention --set <uuid> <done|awaiting_confirmation|incomplete|none>',
+        'unread [--list] [--read-project <projectIdOrName>]',
         'undo [uuid] [--batch <batchId>]',
         'lock [uuid] | unlock [uuid]',
         'pause | resume',
-        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--agy-transport auto|acp|print] [--attention on|off] [--attention-strictness strict|relaxed] [--sidebar-inbox on|off] [--include-unread on|off] [--inbox-sort attention_first|recent|status_group] [--ignore-unread-project <name>] [--unignore-unread-project <name>] [--auto-backfill on|off] [--agy-bin <path>]',
+        'configure [--provider agy|openai|codex] [--model <m>] [--base-url <url>] [--api-key-env <ENV>] [--icon-mode svg_overlay|emoji_only|svg_only] [--early-naming on|off] [--agy-transport auto|acp|print] [--attention on|off] [--attention-strictness strict|relaxed] [--sidebar-inbox on|off] [--include-unread on|off] [--inbox-sort attention_first|recent|status_group] [--ignore-unread-project <name>] [--unignore-unread-project <name>] [--mute-project-unread <idOrName>] [--unmute-project-unread <idOrName>] [--project-unread-mode auto_read|hide_dot] [--respect-manual-unread on|off] [--auto-backfill on|off] [--agy-bin <path>]',
       ],
     });
     return;
@@ -252,18 +291,53 @@ async function main() {
     if (flags['inbox-sort']) {
       patch.sidebarInbox = { ...(patch.sidebarInbox || {}), sortMode: String(flags['inbox-sort']) };
     }
-    if (flags['ignore-unread-project'] || flags['unignore-unread-project']) {
+    if (flags['ignore-unread-project'] !== undefined || flags['unignore-unread-project'] !== undefined) {
       const norm = s => String(s || '').trim().toLowerCase();
       let list = Array.isArray(config.sidebarInbox?.ignoredProjects) ? [...config.sidebarInbox.ignoredProjects] : [];
-      if (flags['ignore-unread-project']) {
-        const add = String(flags['ignore-unread-project']).trim();
-        if (add && !list.some(x => norm(x) === norm(add))) list.push(add);
+      if (flags['ignore-unread-project'] !== undefined) {
+        const add = requireStringFlag(flags, 'ignore-unread-project');
+        if (!list.some(x => norm(x) === norm(add))) list.push(add);
       }
-      if (flags['unignore-unread-project']) {
-        const rem = norm(flags['unignore-unread-project']);
+      if (flags['unignore-unread-project'] !== undefined) {
+        const rem = norm(requireStringFlag(flags, 'unignore-unread-project'));
         list = list.filter(x => norm(x) !== rem);
       }
       patch.sidebarInbox = { ...(patch.sidebarInbox || {}), ignoredProjects: list };
+    }
+    if (flags['mute-project-unread'] !== undefined || flags['unmute-project-unread'] !== undefined) {
+      let projectEntries = [];
+      const port = readDebugPort(devToolsPortFile());
+      if (port) {
+        const live = await createLiveBackend(paths, { connectCdp: true });
+        try {
+          if (live.backend.cdp?.health().connected) {
+            const listed = await live.backend.cdp.listProjectUnread(buildUnreadConfigSnapshot(config));
+            if (listed?.ok && Array.isArray(listed.projects)) projectEntries = listed.projects;
+          }
+        } catch {} finally {
+          await live.close();
+        }
+      }
+      let list = Array.isArray(config.projectUnread?.mutedProjects) ? [...config.projectUnread.mutedProjects] : [];
+      if (flags['mute-project-unread'] !== undefined) {
+        const add = requireStringFlag(flags, 'mute-project-unread');
+        const resolved = resolveProjectRefFromDirectory(add, projectEntries);
+        list = updateProjectMuteList(list, { ...resolved, muted: true });
+      }
+      if (flags['unmute-project-unread'] !== undefined) {
+        const rem = requireStringFlag(flags, 'unmute-project-unread');
+        const resolved = resolveProjectRefFromDirectory(rem, projectEntries);
+        list = updateProjectMuteList(list, { ...resolved, muted: false });
+      }
+      patch.projectUnread = { ...(patch.projectUnread || {}), mutedProjects: list };
+    }
+    if (flags['project-unread-mode'] !== undefined) {
+      const mode = requireStringFlag(flags, 'project-unread-mode');
+      patch.projectUnread = { ...(patch.projectUnread || {}), muteMode: mode };
+    }
+    if (flags['respect-manual-unread'] !== undefined) {
+      const on = parseBoolFlag(flags, 'respect-manual-unread');
+      patch.projectUnread = { ...(patch.projectUnread || {}), respectManualUnread: on };
     }
     if (flags['early-naming'] !== undefined) {
       patch.earlyNaming = ['on', 'true', '1', true].includes(flags['early-naming']);
@@ -451,6 +525,30 @@ async function main() {
         },
       });
       outJson(res);
+      return;
+    }
+
+    if (command === 'unread') {
+      if (!backend.cdp?.health().connected) {
+        outJson({
+          ok: false,
+          status: 'error',
+          reason: 'cdp_disconnected',
+          message: 'Antigravity desktop CDP is not connected',
+        });
+        process.exitCode = 1;
+        return;
+      }
+      if (flags['read-project'] !== undefined) {
+        const target = requireStringFlag(flags, 'read-project');
+        const res = await backend.cdp.markProjectRead(target);
+        outJson(res);
+        if (!res?.ok) process.exitCode = 1;
+        return;
+      }
+      const res = await backend.cdp.listProjectUnread(buildUnreadConfigSnapshot(config));
+      outJson(res);
+      if (!res?.ok) process.exitCode = 1;
       return;
     }
 

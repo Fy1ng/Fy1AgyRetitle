@@ -16,6 +16,8 @@ Antigravity 2.0 桌面端原生跨平台（**Windows / macOS / Linux**）会话�
   - **`openai`（推荐）**：直连任意 OpenAI 兼容接口（DeepSeek / Gemini OpenAI 端点 / 硅基流动 / 本地 Ollama），摆脱 Agent 系统提示词包袱，单次约 1–2 秒、< 1,500 tokens，API Key 支持 `${ENV_VAR}` 引用不明文落盘。
   - **`agy` CLI（默认零配置兜底）**：复用本机 Antigravity 登录，默认 `gemini-4-hydrogen-low`，内建 Windows `worker-cwd` 防 `WinError 32` 与无黑框调用。
   - **`codex` CLI（可选）**：支持原生解析 Windows `codex.cmd` → `codex.exe`。
+- **单项目未读管理与免打扰**
+  - 在侧边栏项目标题行（含未分组会话）悬停可一键将该项目的未读标为已读，或开启该项目未读免打扰（支持后台自动静默已读与仅隐藏蓝点两种模式，默认跳过运行中、等待确认及手动标为未读的会话）。
 - **克制消耗 & 隐私边界**
   - 保护手工标题（检测到外部改名自动锁定）、跳过纯确认轮次与同轮子任务重复触发、精准邮箱正则放行 `@types/node` 等 scoped package、全量 token 账本记录在本地。
 
@@ -70,6 +72,12 @@ node $RUN undo                      # 撤销最近一次自动改名
 node $RUN undo --batch <batchId>    # 按批次整批撤销
 node $RUN icons                     # 列出全部 32 语义类别 + 32 技术栈图标
 node $RUN usage                     # 查看按模型汇总的 Token 用量
+node $RUN unread                    # 查看各项目未读统计与免打扰状态
+node $RUN unread --read-project <项目ID或名称>  # 一键将单个项目的未读标为已读
+
+# 开启 / 恢复单个项目未读免打扰（支持 auto_read | hide_dot）
+node $RUN configure --mute-project-unread <项目ID或名称> --project-unread-mode auto_read
+node $RUN configure --unmute-project-unread <项目ID或名称>
 
 # 切换到 OpenAI 兼容 API（如 DeepSeek，1-2 秒出结果且不耗 Antigravity 额度）
 node $RUN configure --provider openai --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY --model deepseek-chat
