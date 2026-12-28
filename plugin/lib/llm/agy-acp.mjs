@@ -53,8 +53,21 @@ export class AgyAcpClient {
     this.lastError = '';
   }
 
+  _requireDataDir() {
+    if (typeof this.dataDir !== 'string' || !this.dataDir.trim()) {
+      throw new Error('AgyAcpClient requires a non-empty dataDir');
+    }
+    return this.dataDir;
+  }
+
   get workerCwd() {
-    const dir = path.join(this.dataDir, 'worker-cwd');
+    const dir = path.resolve(this._requireDataDir(), 'worker-cwd');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  get acpGeminiDir() {
+    const dir = path.resolve(this._requireDataDir(), 'acp-gemini-dir');
     fs.mkdirSync(dir, { recursive: true });
     return dir;
   }
@@ -159,8 +172,14 @@ export class AgyAcpClient {
       const bin = binary || this.explicitBinary || this.resolvedBinary || findAgyBinary(null);
       this.resolvedBinary = bin;
       const cwd = this.workerCwd;
+      const acpGeminiDir = this.acpGeminiDir;
 
-      const child = this.spawnFn(bin, ['acp'], {
+      const child = this.spawnFn(bin, [
+        'acp',
+        '--gemini-dir',
+        acpGeminiDir,
+        '--include-default-customizations=false',
+      ], {
         cwd,
         env: isolatedWorkerEnv(),
         stdio: ['pipe', 'pipe', 'pipe'],

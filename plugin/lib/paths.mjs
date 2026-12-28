@@ -103,6 +103,7 @@ export function layoutPaths(root = pluginDataDir(), appDir = appDataDir()) {
     locksDir: path.join(root, 'locks'),
     workerPoolDir: path.join(root, 'worker-pool'),
     workerCwdDir: path.join(root, 'worker-cwd'),
+    acpGeminiDir: path.join(root, 'acp-gemini-dir'),
     queueDir: path.join(root, 'queue'),
     logsDir: path.join(root, 'logs'),
     usageDir: path.join(root, 'usage'),

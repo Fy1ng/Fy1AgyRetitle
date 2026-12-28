@@ -37,7 +37,7 @@ import { callOpenAiCompatible, extractJsonObject } from '../plugin/lib/llm/opena
 import { isTrivialContext } from '../plugin/lib/llm/router.mjs';
 import { buildCliPrompt } from '../plugin/lib/llm/agy-cli.mjs';
 import { withFileLock } from '../plugin/lib/lock.mjs';
-import { fileUriToPath } from '../plugin/lib/paths.mjs';
+import { fileUriToPath, layoutPaths } from '../plugin/lib/paths.mjs';
 import { parsePbtxtAnnotation, replacePbtxtTitle } from '../plugin/lib/storage.mjs';
 import { buildSnapshot, deriveProjectHint, readTranscriptTurns } from '../plugin/lib/transcript.mjs';
 import { isFormattedTitle, normalizeProjectPrefix, validateCandidate, validateTitleBody } from '../plugin/lib/validator.mjs';
@@ -444,6 +444,146 @@ test('AgyAcpClient multiplexes concurrent sessions, cancels tool permissions, no
     assert.equal(client.isReady(), false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('AgyAcpClient spawns agy acp with persistent isolated acp-gemini-dir and keeps agy -p fallback unchanged', async () => {
+  const tmp = makeTempDir('fy1-retitle-acp-iso-');
+  const tmpRel = makeTempDir('fy1-retitle-acp-rel-');
+  const tmpBlocked = makeTempDir('fy1-retitle-acp-blk-');
+  try {
+    const expectedGeminiDir = path.join(tmp, 'acp-gemini-dir');
+    assert.equal(layoutPaths(tmp).acpGeminiDir, expectedGeminiDir);
+    assert.equal(fs.existsSync(expectedGeminiDir), false);
+
+    const makeFakeSpawn = (spawns, checkDir) => (bin, args, opts) => {
+      const targetDir = checkDir || args?.[2];
+      spawns.push({
+        bin,
+        args: [...args],
+        opts,
+        dirExistedBeforeSpawn: Boolean(targetDir && fs.existsSync(targetDir) && fs.statSync(targetDir).isDirectory()),
+      });
+      const child = new EventEmitter();
+      child.pid = 51510 + spawns.length;
+      child.killed = false;
+      child.exitCode = null;
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = {
+        writable: true,
+        end() { this.writable = false; },
+        write(chunk) {
+          for (const line of String(chunk).split(/\r?\n/).filter(Boolean)) {
+            const msg = JSON.parse(line);
+            if (msg.method === 'initialize') {
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n'));
+            } else if (msg.method === 'session/new') {
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: `warm-${spawns.length}` } }) + '\n'));
+            } else if (msg.method === 'session/close') {
+              child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: {} }) + '\n'));
+            }
+          }
+        },
+      };
+      child.kill = () => {
+        child.killed = true;
+        child.exitCode = 0;
+        child.emit('exit', 0, null);
+      };
+      return child;
+    };
+
+    // 1. Initial start creates persistent acp-gemini-dir before spawn and passes exact isolation args
+    const spawns = [];
+    const client = new AgyAcpClient({
+      dataDir: tmp,
+      binary: 'fake-agy',
+      spawnFn: makeFakeSpawn(spawns, expectedGeminiDir),
+    });
+    await client.ensureStarted();
+    assert.equal(spawns.length, 1);
+    assert.equal(spawns[0].bin, 'fake-agy');
+    assert.equal(spawns[0].dirExistedBeforeSpawn, true);
+    assert.deepEqual(spawns[0].args, [
+      'acp',
+      '--gemini-dir',
+      expectedGeminiDir,
+      '--include-default-customizations=false',
+    ]);
+    assert.equal(spawns[0].opts.cwd, path.join(tmp, 'worker-cwd'));
+    assert.equal(spawns[0].opts.windowsHide, true);
+
+    // 2. Restart reuses the same persistent directory without clobbering contents
+    const markerPath = path.join(expectedGeminiDir, 'persist.marker');
+    fs.writeFileSync(markerPath, 'keep-across-restarts', 'utf8');
+    await client.close();
+    await client.ensureStarted();
+    assert.equal(spawns.length, 2);
+    assert.deepEqual(spawns[1].args, spawns[0].args);
+    assert.equal(fs.readFileSync(markerPath, 'utf8'), 'keep-across-restarts');
+
+    // 3. Recreates acp-gemini-dir before spawn if removed externally between restarts
+    await client.close();
+    fs.rmSync(expectedGeminiDir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(expectedGeminiDir), false);
+    await client.ensureStarted();
+    assert.equal(spawns.length, 3);
+    assert.equal(spawns[2].dirExistedBeforeSpawn, true);
+    assert.equal(fs.existsSync(expectedGeminiDir), true);
+    await client.close();
+
+    // 4. Relative dataDir resolves --gemini-dir to an absolute path so child cwd does not shift it
+    const relInput = path.relative(process.cwd(), tmpRel);
+    const relSpawns = [];
+    const relClient = new AgyAcpClient({
+      dataDir: relInput,
+      binary: 'fake-agy',
+      spawnFn: makeFakeSpawn(relSpawns),
+    });
+    await relClient.ensureStarted();
+    const expectedRelDir = path.resolve(tmpRel, 'acp-gemini-dir');
+    assert.equal(relSpawns.length, 1);
+    assert.equal(path.isAbsolute(relSpawns[0].args[2]), true);
+    assert.equal(relSpawns[0].args[2], expectedRelDir);
+    assert.equal(relSpawns[0].dirExistedBeforeSpawn, true);
+    await relClient.close();
+
+    // 5. Failure paths: empty dataDir and blocked acp-gemini-dir fail observably without spawning, then recover
+    let badSpawnCount = 0;
+    const emptyClient = new AgyAcpClient({
+      dataDir: '   ',
+      binary: 'fake-agy',
+      spawnFn: () => { badSpawnCount++; throw new Error('should not spawn'); },
+    });
+    await assert.rejects(() => emptyClient.ensureStarted(), /dataDir/i);
+    assert.equal(badSpawnCount, 0);
+
+    const blockingFile = path.join(tmpBlocked, 'acp-gemini-dir');
+    fs.writeFileSync(blockingFile, 'not-a-directory', 'utf8');
+    const blockedSpawns = [];
+    const blockedClient = new AgyAcpClient({
+      dataDir: tmpBlocked,
+      binary: 'fake-agy',
+      spawnFn: makeFakeSpawn(blockedSpawns, blockingFile),
+    });
+    await assert.rejects(() => blockedClient.ensureStarted(), /EEXIST|ENOTDIR|file already exists/i);
+    assert.equal(blockedSpawns.length, 0);
+    // Once unblocked, startPromise must not remain stuck and restart succeeds cleanly
+    fs.rmSync(blockingFile, { force: true });
+    await blockedClient.ensureStarted();
+    assert.equal(blockedSpawns.length, 1);
+    assert.equal(blockedSpawns[0].dirExistedBeforeSpawn, true);
+    await blockedClient.close();
+
+    // 6. Regression guard: fallback `agy -p` path must NOT pass ACP-only isolation flags
+    const agyCliSrc = fs.readFileSync(path.join(PLUGIN_ROOT, 'lib', 'llm', 'agy-cli.mjs'), 'utf8');
+    assert.doesNotMatch(agyCliSrc, /--gemini-dir/);
+    assert.doesNotMatch(agyCliSrc, /--include-default-customizations/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmpRel, { recursive: true, force: true });
+    fs.rmSync(tmpBlocked, { recursive: true, force: true });
   }
 });
 
