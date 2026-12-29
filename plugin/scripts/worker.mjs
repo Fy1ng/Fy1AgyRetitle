@@ -5,6 +5,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { assertValidConversationId, processConversation } from '../lib/engine.mjs';
 import { loadIconRegistry } from '../lib/icons.mjs';
 import { recordAudit } from '../lib/ledger.mjs';
+import { AgyAcpClient } from '../lib/llm/agy-acp.mjs';
 import { generateCandidate } from '../lib/llm/router.mjs';
 import { layoutPaths, pluginRootDir } from '../lib/paths.mjs';
 import { AntigravityStorage } from '../lib/storage.mjs';
@@ -21,11 +22,16 @@ async function main() {
   const paths = layoutPaths();
   let cid = 'worker';
   const cdp = createCdpBridge({ disposeOnStop: false });
+  let acpClient = null;
   try {
     const payload = parsePayloadArg(process.argv.slice(2));
     cid = assertValidConversationId(payload.conversationId);
     const config = loadConfig(paths.dataDir);
     const registry = loadIconRegistry(PLUGIN_ROOT);
+    const useAcp = config.provider === 'agy' && (config.agy?.transport || 'auto') !== 'print';
+    if (useAcp) {
+      acpClient = new AgyAcpClient({ dataDir: paths.dataDir });
+    }
 
     // Quick opportunistic CDP probe for hot-refresh even if sidecar was not running
     try { await cdp.pollOnce(); } catch {}
@@ -45,6 +51,7 @@ async function main() {
         registry,
         pluginRoot: PLUGIN_ROOT,
         beforeModel: opts?.beforeModel,
+        acpClient,
       }),
       conversationId: cid,
       dataDir: paths.dataDir,
@@ -71,6 +78,9 @@ async function main() {
       });
     } catch {}
   } finally {
+    if (acpClient) {
+      try { await acpClient.close(); } catch {}
+    }
     try { await cdp.stop(); } catch {}
   }
 }

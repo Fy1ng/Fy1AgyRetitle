@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startUsageAttempt } from '../ledger.mjs';
 import { pluginRootDir } from '../paths.mjs';
+import { AgyAcpClient } from './agy-acp.mjs';
 import { callAgyCli } from './agy-cli.mjs';
 import { callCodexCli } from './codex-cli.mjs';
 import { callOpenAiCompatible } from './openai.mjs';
@@ -37,17 +38,93 @@ function mergeUsage(a = {}, b = {}) {
   return out;
 }
 
-async function callAgyWithFallback({ dataDir, config, instructions, payload, timeoutMs, acpClient = null }) {
+export function isTransientAcpError(err, acpClient = null) {
+  const msg = String(err?.message || err || '');
+  if (/unknown command|flag provided but not defined|not found|not executable|requires a non-empty dataDir/i.test(msg)) {
+    return false;
+  }
+  if (/ACP (?:process is not running|exited|spawn error|client closed|RPC timed out|session\/new returned empty)/i.test(msg)) {
+    return true;
+  }
+  if (/EPIPE|ECONNRESET|ERR_STREAM_DESTROYED|timed out|timeout/i.test(msg)) {
+    return true;
+  }
+  if (acpClient && typeof acpClient.isReady === 'function' && !acpClient.isReady()) {
+    return true;
+  }
+  return false;
+}
+
+async function safeCloseAcp(client) {
+  if (!client || typeof client.close !== 'function') return;
+  try {
+    await client.close();
+  } catch {}
+}
+
+export async function callAgyWithFallback({
+  dataDir,
+  config,
+  instructions,
+  payload,
+  timeoutMs,
+  acpClient = null,
+  createAcpClient = null,
+  callAgyCliFn = callAgyCli,
+}) {
   const transport = config.agy?.transport || 'auto';
-  if (acpClient && transport !== 'print') {
+  if (transport !== 'print') {
+    const makeClient = createAcpClient || (opts => new AgyAcpClient(opts));
+    const ownClient = !acpClient;
+    let client = acpClient || makeClient({ dataDir });
+    const deadline = Date.now() + Math.max(1000, timeoutMs || 45000);
+    const computeRetryTimeout = () => {
+      const base = Math.max(1000, timeoutMs || 45000);
+      const remaining = deadline - Date.now();
+      return Math.min(base, Math.max(remaining, Math.min(base, 20000)));
+    };
+
     try {
-      return await acpClient.call({ config, instructions, payload, timeoutMs });
-    } catch (err) {
-      if (transport === 'acp') throw err;
-      // Graceful fallback to `agy -p` on any older CLI or transient ACP failure
+      try {
+        return await client.call({ config, instructions, payload, timeoutMs });
+      } catch (err) {
+        if (transport === 'acp') throw err;
+        if (transport === 'auto' && isTransientAcpError(err, client)) {
+          const retryTimeoutMs = computeRetryTimeout();
+          const sharedBusy = !ownClient && (client.health?.()?.inFlight > 0);
+          if (sharedBusy) {
+            const retryClient = makeClient({ dataDir });
+            try {
+              return await retryClient.call({ config, instructions, payload, timeoutMs: retryTimeoutMs });
+            } catch {
+              // Fall through to CLI fallback only after isolated ACP retry also fails
+            } finally {
+              await safeCloseAcp(retryClient);
+            }
+          } else {
+            await safeCloseAcp(client);
+            if (ownClient) {
+              client = makeClient({ dataDir });
+            }
+            try {
+              return await client.call({ config, instructions, payload, timeoutMs: retryTimeoutMs });
+            } catch {
+              if (!ownClient && !(client.health?.()?.inFlight > 0)) {
+                await safeCloseAcp(client);
+              }
+              // Fall through to CLI fallback only after isolated ACP retry also fails
+            }
+          }
+        }
+        // Graceful fallback to `agy -p` only when isolated ACP remains unavailable
+      }
+    } finally {
+      if (ownClient) {
+        await safeCloseAcp(client);
+      }
     }
   }
-  return callAgyCli({ dataDir, config, instructions, payload, timeoutMs });
+  return callAgyCliFn({ dataDir, config, instructions, payload, timeoutMs });
 }
 
 export async function generateCandidate({
@@ -59,6 +136,8 @@ export async function generateCandidate({
   pluginRoot = pluginRootDir(),
   beforeModel = null,
   acpClient = null,
+  createAcpClient = null,
+  callAgyCliFn = callAgyCli,
 }) {
   if (isTrivialContext(context)) {
     return {
@@ -103,7 +182,16 @@ export async function generateCandidate({
       } else if (config.provider === 'codex') {
         resp = await callCodexCli({ dataDir, config, instructions, payload, timeoutMs: remainingMs });
       } else {
-        resp = await callAgyWithFallback({ dataDir, config, instructions, payload, timeoutMs: remainingMs, acpClient });
+        resp = await callAgyWithFallback({
+          dataDir,
+          config,
+          instructions,
+          payload,
+          timeoutMs: remainingMs,
+          acpClient,
+          createAcpClient,
+          callAgyCliFn,
+        });
       }
       usage = resp.usage || {};
       status = 'completed';
@@ -143,6 +231,8 @@ export async function generateAttentionAssessment({
   pluginRoot = pluginRootDir(),
   beforeModel = null,
   acpClient = null,
+  createAcpClient = null,
+  callAgyCliFn = callAgyCli,
 }) {
   const instructions = fs.readFileSync(path.join(pluginRoot, 'prompts', 'attention.md'), 'utf8');
   const enriched = {
@@ -168,7 +258,16 @@ export async function generateAttentionAssessment({
     } else if (config.provider === 'codex') {
       resp = await callCodexCli({ dataDir, config, instructions, payload: enriched, timeoutMs });
     } else {
-      resp = await callAgyWithFallback({ dataDir, config, instructions, payload: enriched, timeoutMs, acpClient });
+      resp = await callAgyWithFallback({
+        dataDir,
+        config,
+        instructions,
+        payload: enriched,
+        timeoutMs,
+        acpClient,
+        createAcpClient,
+        callAgyCliFn,
+      });
     }
     usage = resp.usage || {};
     status = 'completed';

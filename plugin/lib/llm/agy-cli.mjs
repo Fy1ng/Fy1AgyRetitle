@@ -3,6 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { extractJsonObject } from './openai.mjs';
+import {
+  cleanupSessionArtifacts,
+  dbMatchesPluginFingerprint,
+  extractEnvelopeSessionId,
+  findNewlyCreatedPluginSessionId,
+  snapshotConversationDbIds,
+} from './session-cleanup.mjs';
 
 function agyResponds(binary) {
   try {
@@ -103,14 +110,68 @@ export function buildCliPrompt(instructions, payload, { maxPromptChars = process
   return render(trimmed).slice(0, maxPromptChars);
 }
 
-export async function callAgyCli({ dataDir, config, instructions, payload, timeoutMs = 45000 }) {
-  const binary = findAgyBinary(config.agy?.bin || null);
+function extractPayloadHintTokens(payload) {
+  if (!payload || typeof payload !== 'object') return [];
+  const raw = [
+    payload.conversation_id,
+    payload.current_title,
+    typeof payload.original_goal === 'string' ? payload.original_goal.slice(0, 60) : '',
+  ];
+  return raw.filter(v => typeof v === 'string' && v.trim().length >= 4);
+}
+
+async function cleanupFallbackCliSession({
+  cliDataDir,
+  envelope,
+  beforeDbIds,
+  payload,
+  cleanupOptions = {},
+}) {
+  const envSid = extractEnvelopeSessionId(envelope);
+  if (envSid) {
+    const existedBefore = beforeDbIds.has(envSid.toLowerCase());
+    if (!existedBefore) {
+      await cleanupSessionArtifacts(cliDataDir, envSid, cleanupOptions);
+      return;
+    }
+    const dbPath = path.join(path.resolve(cliDataDir), 'conversations', `${envSid}.db`);
+    if (dbMatchesPluginFingerprint(dbPath).matched) {
+      await cleanupSessionArtifacts(cliDataDir, envSid, cleanupOptions);
+      return;
+    }
+  }
+
+  const matchedId = findNewlyCreatedPluginSessionId({
+    cliDataDir,
+    beforeDbIds,
+    payloadHintTokens: extractPayloadHintTokens(payload),
+  });
+  if (matchedId) {
+    await cleanupSessionArtifacts(cliDataDir, matchedId, cleanupOptions);
+  }
+}
+
+export async function callAgyCli({
+  dataDir,
+  config,
+  instructions,
+  payload,
+  timeoutMs = 45000,
+  cliDataDir = null,
+  execFileFn = execFile,
+  binaryOverride = null,
+  cleanupOptions = {},
+}) {
+  const binary = binaryOverride || findAgyBinary(config.agy?.bin || null);
   const model = String(config.agy?.model || 'gemini-4-hydrogen-low');
   const prompt = buildCliPrompt(instructions, payload);
 
   // Reuse dedicated empty directory to avoid Windows WinError 32 on TemporaryDirectory cleanup
   const workerCwd = path.join(dataDir, 'worker-cwd');
   fs.mkdirSync(workerCwd, { recursive: true });
+
+  const resolvedCliDataDir = cliDataDir || path.join(os.homedir(), '.gemini', 'antigravity-cli');
+  const beforeDbIds = snapshotConversationDbIds(resolvedCliDataDir);
 
   const timeoutSec = Math.max(8, Math.floor(timeoutMs / 1000));
   const args = [
@@ -122,40 +183,53 @@ export async function callAgyCli({ dataDir, config, instructions, payload, timeo
     '--print-timeout', `${timeoutSec}s`,
   ];
 
-  const { stdout, stderr, code } = await new Promise((resolve, reject) => {
-    execFile(
-      binary,
-      args,
-      {
-        cwd: workerCwd,
-        env: isolatedWorkerEnv(),
-        timeout: timeoutMs + 5000,
-        maxBuffer: 4 * 1024 * 1024,
-        windowsHide: true,
-      },
-      (err, out, errOut) => {
-        if (err && err.killed) {
-          reject(new Error('agy CLI naming timed out'));
-          return;
-        }
-        resolve({
-          stdout: String(out || ''),
-          stderr: String(errOut || ''),
-          code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
-        });
-      },
-    );
-  });
+  let envelope = null;
+  try {
+    const { stdout, stderr, code } = await new Promise((resolve, reject) => {
+      execFileFn(
+        binary,
+        args,
+        {
+          cwd: workerCwd,
+          env: isolatedWorkerEnv(),
+          timeout: timeoutMs + 5000,
+          maxBuffer: 4 * 1024 * 1024,
+          windowsHide: true,
+        },
+        (err, out, errOut) => {
+          if (err && err.killed) {
+            reject(new Error('agy CLI naming timed out'));
+            return;
+          }
+          resolve({
+            stdout: String(out || ''),
+            stderr: String(errOut || ''),
+            code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+          });
+        },
+      );
+    });
 
-  const rawOut = stdout.trim();
-  const envelope = rawOut ? extractJsonObject(rawOut) : {};
-  const usage = (envelope.usage && typeof envelope.usage === 'object') ? envelope.usage : {};
-  if (code !== 0 || envelope.status !== 'SUCCESS') {
-    const detail = envelope.error || stderr.trim().slice(0, 200) || `exit=${code}`;
-    throw new Error(`agy CLI failed: ${detail}`);
+    const rawOut = stdout.trim();
+    envelope = rawOut ? extractJsonObject(rawOut) : {};
+    const usage = (envelope.usage && typeof envelope.usage === 'object') ? envelope.usage : {};
+    if (code !== 0 || envelope.status !== 'SUCCESS') {
+      const detail = envelope.error || stderr.trim().slice(0, 200) || `exit=${code}`;
+      throw new Error(`agy CLI failed: ${detail}`);
+    }
+    const result = (envelope.structured_output && typeof envelope.structured_output === 'object')
+      ? envelope.structured_output
+      : extractJsonObject(envelope.response || '');
+    return { result, usage, model };
+  } finally {
+    try {
+      await cleanupFallbackCliSession({
+        cliDataDir: resolvedCliDataDir,
+        envelope,
+        beforeDbIds,
+        payload,
+        cleanupOptions,
+      });
+    } catch {}
   }
-  const result = (envelope.structured_output && typeof envelope.structured_output === 'object')
-    ? envelope.structured_output
-    : extractJsonObject(envelope.response || '');
-  return { result, usage, model };
 }

@@ -356,7 +356,9 @@ async function main() {
 
   const { backend, close } = await createLiveBackend(paths, { connectCdp: true });
   const useBatchAcp =
-    (command === 'batch' || (command === 'attention' && !flags['backfill-done'] && !flags['clear-all'] && !flags.done && !flags.clear && !flags.set)) &&
+    (command === 'batch' ||
+      command === 'rename' ||
+      (command === 'attention' && !flags['backfill-done'] && !flags['clear-all'] && !flags.done && !flags.clear && !flags.set)) &&
     config.provider === 'agy' &&
     (config.agy?.transport || 'auto') !== 'print';
   const acpClient = useBatchAcp ? new AgyAcpClient({ dataDir: paths.dataDir }) : null;
@@ -593,6 +595,7 @@ async function main() {
           registry,
           pluginRoot: PLUGIN_ROOT,
           beforeModel: opts?.beforeModel,
+          acpClient,
         }),
         conversationId: cid,
         dataDir: paths.dataDir,

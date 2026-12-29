@@ -3,6 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildCliPrompt, findAgyBinary, isolatedWorkerEnv } from './agy-cli.mjs';
 import { extractJsonObject } from './openai.mjs';
+import {
+  cleanupSessionArtifacts,
+  DEFAULT_RETRY_DELAYS_MS,
+  sweepCliSessionArtifacts,
+} from './session-cleanup.mjs';
 
 export function normalizeAcpUsage(raw = {}) {
   if (!raw || typeof raw !== 'object') return {};
@@ -33,11 +38,19 @@ export class AgyAcpClient {
     binary = null,
     spawnFn = spawn,
     maxSessionsBeforeRecycle = 200,
+    cleanupRetryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+    cleanupFsOps = fs,
+    sleepFn = undefined,
+    closeWaitMs = 2000,
   } = {}) {
     this.dataDir = dataDir;
     this.explicitBinary = binary;
     this.spawnFn = spawnFn;
     this.maxSessionsBeforeRecycle = maxSessionsBeforeRecycle;
+    this.cleanupRetryDelaysMs = cleanupRetryDelaysMs;
+    this.cleanupFsOps = cleanupFsOps;
+    this.sleepFn = sleepFn;
+    this.closeWaitMs = closeWaitMs;
 
     this.child = null;
     this.resolvedBinary = null;
@@ -46,6 +59,8 @@ export class AgyAcpClient {
     this.seq = 0;
     this.pending = new Map();       // rpcId -> { resolve, reject, timer }
     this.textBySession = new Map(); // sessionId -> accumulated assistant chunks
+    this.activeSessionIds = new Set();
+    this._hasStarted = false;
     this.stdoutBuf = '';
     this.stderrTail = '';
     this.inFlight = 0;
@@ -70,6 +85,32 @@ export class AgyAcpClient {
     const dir = path.resolve(this._requireDataDir(), 'acp-gemini-dir');
     fs.mkdirSync(dir, { recursive: true });
     return dir;
+  }
+
+  _acpCliDataDirIfConfigured() {
+    if (typeof this.dataDir !== 'string' || !this.dataDir.trim()) return null;
+    return path.join(path.resolve(this.dataDir, 'acp-gemini-dir'), 'antigravity-cli');
+  }
+
+  async cleanupSessionFiles(sessionId) {
+    const cliDir = this._acpCliDataDirIfConfigured();
+    if (!cliDir) return { skipped: true, reason: 'invalid_cli_dir', removed: [], failed: [] };
+    return cleanupSessionArtifacts(cliDir, sessionId, {
+      retryDelaysMs: this.cleanupRetryDelaysMs,
+      fsOps: this.cleanupFsOps,
+      sleepFn: this.sleepFn,
+    });
+  }
+
+  async sweepStaleSessions() {
+    const cliDir = this._acpCliDataDirIfConfigured();
+    if (!cliDir) return { removed: [], failed: [] };
+    return sweepCliSessionArtifacts(cliDir, {
+      excludeSessionIds: this.activeSessionIds,
+      retryDelaysMs: this.cleanupRetryDelaysMs,
+      fsOps: this.cleanupFsOps,
+      sleepFn: this.sleepFn,
+    });
   }
 
   isReady() {
@@ -174,6 +215,9 @@ export class AgyAcpClient {
       const cwd = this.workerCwd;
       const acpGeminiDir = this.acpGeminiDir;
 
+      // Sweep any stale ephemeral sessions left over from a previous crash or delayed Windows handle release
+      await this.sweepStaleSessions().catch(() => {});
+
       const child = this.spawnFn(bin, [
         'acp',
         '--gemini-dir',
@@ -186,6 +230,7 @@ export class AgyAcpClient {
         windowsHide: true,
       });
 
+      this._hasStarted = true;
       this.child = child;
       this.ready = false;
       this.stdoutBuf = '';
@@ -217,10 +262,16 @@ export class AgyAcpClient {
 
       try {
         await this._rpc('initialize', { protocolVersion: 1, clientCapabilities: {} }, Math.min(timeoutMs, 15000));
-        // Zero-token warmup: open & immediately close 1 empty session to warm the internal CLI LS
+        // Zero-token warmup: open, close, and physically delete 1 empty session to warm the internal CLI LS
         const warm = await this._rpc('session/new', { cwd, mcpServers: [] }, Math.min(timeoutMs, 15000));
         if (warm?.sessionId) {
-          await this._rpc('session/close', { sessionId: warm.sessionId }, 5000).catch(() => {});
+          this.activeSessionIds.add(warm.sessionId);
+          try {
+            await this._rpc('session/close', { sessionId: warm.sessionId }, 5000).catch(() => {});
+          } finally {
+            this.activeSessionIds.delete(warm.sessionId);
+            await this.cleanupSessionFiles(warm.sessionId).catch(() => {});
+          }
         }
         this.ready = true;
       } catch (err) {
@@ -255,6 +306,7 @@ export class AgyAcpClient {
       sessionId = created?.sessionId;
       if (!sessionId) throw new Error('ACP session/new returned empty sessionId');
 
+      this.activeSessionIds.add(sessionId);
       this.textBySession.set(sessionId, '');
       await this._rpc('session/set_model', { sessionId, modelId: model }, 10000);
 
@@ -273,21 +325,58 @@ export class AgyAcpClient {
       this.inFlight = Math.max(0, this.inFlight - 1);
       if (sessionId) {
         this.textBySession.delete(sessionId);
+        this.activeSessionIds.delete(sessionId);
         await this._rpc('session/close', { sessionId }, 4000).catch(() => {});
+        await this.cleanupSessionFiles(sessionId).catch(() => {});
       }
     }
+  }
+
+  _terminateChild(child) {
+    return new Promise(resolve => {
+      if (!child || child.exitCode !== null || child.signalCode != null) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        child.removeListener?.('exit', finish);
+        child.removeListener?.('close', finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, Math.max(50, this.closeWaitMs));
+      timer.unref?.();
+      child.once?.('exit', finish);
+      child.once?.('close', finish);
+      try { child.stdin?.end(); } catch {}
+      try { child.kill(); } catch { finish(); }
+      if (child.exitCode !== null || child.signalCode != null) {
+        finish();
+      }
+    });
   }
 
   async close() {
     this.ready = false;
     this.startPromise = null;
     const child = this.child;
+    const shouldSweep = Boolean(child || this._hasStarted);
     this.child = null;
+    this.sessionsHandled = 0;
     this._failPending(new Error('ACP client closed'));
     this.textBySession.clear();
+    this.activeSessionIds.clear();
+    this.stdoutBuf = '';
+    this.stderrTail = '';
     if (child && !child.killed && child.exitCode === null) {
-      try { child.stdin?.end(); } catch {}
-      try { child.kill(); } catch {}
+      await this._terminateChild(child);
+    }
+    if (shouldSweep) {
+      this._hasStarted = false;
+      await this.sweepStaleSessions().catch(() => {});
     }
   }
 }
